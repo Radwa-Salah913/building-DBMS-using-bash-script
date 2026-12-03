@@ -1,3 +1,0 @@
-id:number:True:False:True:False::::False::
-name:string:False:True:False:False::::True:>:100
-department_id:number:False:True:False:True:departments:id:cascade:cascade:01:False::

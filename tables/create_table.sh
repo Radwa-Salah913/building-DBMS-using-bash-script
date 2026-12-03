@@ -11,13 +11,14 @@ source "$root_path/../../lib/functions.sh"  # call the all functions.
 read -p "Enter the table name or (# to cancle) :" table_name
 while true
 do
-   if [[ $table_name =~ ^[#]$ ]]
+   if [[ $table_name == '#' ]]
    then 
       echo Cancelled
       return 0
    fi
    
    table_meta_file="$root_path/$table_name.meta"
+   table_data_file="$root_path/$table_name"
    # check for input of user is valid or not   
    if [[ ! $table_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
    then
@@ -39,7 +40,7 @@ done
 
 #################################################### prepare meta file
 : > "$table_meta_file" # create the file if not exist or make file empty if it is exist
-
+: > "$table_data_file" # create data file
 ##########################################################
 while true
 do
@@ -50,7 +51,7 @@ else read -p "Enter Column name or (# to finish) :" col_name
 fi
 
 check_column_name 
-if [[ $col_name =~ ^[#]$ ]] # no longer accept more columns.
+if [[ $col_name == '#' ]] # no longer accept more columns.
    then 
       break
    fi
@@ -102,11 +103,12 @@ meta="$col_name"
 		 then
 		 delete_options
 		 update_options
+		 else meta+="::"
 		 fi
 	 else 
-	 meta+=":False::"
+	 meta+=":False::::"
 	fi  
-else meta+=":False::"	
+else meta+=":False::::"	
 fi
 ############### Default constarin
  if [[ ! ( $pk =~ ^[Yy]$ || $pk =~ ^[Yy][Ee][Ss]$ ) ]]; then 
@@ -124,17 +126,17 @@ fi
 read -p "Do you want to add a condition want to validate through insert values ? press Y for YES or N for NO " chk
  if [[ $chk =~ ^[Yy]$ || $chk =~ ^[Yy][Ee][Ss]$ ]] # if yes then we will take operator and value to compaire.
  then
-   meta+=":True"
+   operator=""
    PS3="Choose an operator >"
    select option in "=" ">" "<" "!=" ">=" "<="
    do
    case $REPLY in
-    1)meta+=":="; break;;
-    2)meta+=":>"; break;;
-    3)meta+=":<"; break;;
-    4)meta+=":!="; break;;
-    5)meta+=":>="; break;;
-    6)meta+=":<="; break;;
+    1)operator="="; break;;
+    2)operator=">"; break;;
+    3)operator="<"; break;;
+    4)operator="!="; break;;
+    5)operator=">="; break;;
+    6)operator="<="; break;;
     *) echo "Invalid Oprtion" ;;
     esac
    done
@@ -151,6 +153,7 @@ else
 echo "$meta" >> "$table_meta_file"
 done
 
+cut -d ':' -f 1 "$table_meta_file" | paste -sd ':' > "$table_data_file"
 
 
 

@@ -1,0 +1,134 @@
+#!/usr/bin/bash
+
+full_path="$(cd "$(dirname "$0")" && pwd )"/../DB/$db_name
+read -p "Enter the table name(# to cancel): " table_name
+while true
+do
+ if [[ $table_name == "#" ]]
+ then 
+   echo "Cancelled"; return
+ elif [[ ! $table_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
+ then 
+   read -p "Invalid Column name Reenter the table name(# to cancel): " table_name
+ elif [[ ! -f "$full_path/$table_name.meta" ]]
+ then 
+   read -p "this table is not exists Reenter teh table name or (# to cancel): " table_name
+ else break
+fi
+
+done
+read -p "Do you sure you want delete this table permentally? Press Y for yes or N for No :" is_sure
+if [[ ! ($is_sure =~ ^[Yy]$ || $is_sure =~ ^[Yy][Ee][Ss]$) ]]
+then return
+fi
+###########################################################
+# check if this table is parent and restrict to delete from child.
+for meta_file in "$full_path"/*.meta
+do
+
+awk -v t="$table_name" '
+  BEGIN { FS=":"; restrict_flag=0 }
+  {
+  if ( $7 == t && $9 == "restrict" )
+    restrict_flag=1  
+  }
+  END {
+   if ( restrict_flag == 1 )
+      exit 0
+   else 
+      exit 1
+  }
+' "$meta_file"
+
+if [[ $? -eq 0 ]]; then
+	echo "this table is restrict to delete bec. it connected with another table."
+	return
+fi
+done
+
+#################################################
+## check if this table is parent and child is cascade or set_null.
+for meta_file in "$full_path"/*.meta
+do
+
+fks=$(awk -v t="$table_name" '
+  BEGIN { FS=":"  }
+  {
+  if ( $7 == t )
+    print NR ":" $9  
+  }
+
+' $meta_file)
+
+data_file="${meta_file%.meta}"
+
+while IFS=: read -r col option
+do
+[[ -z $col ]] && continue
+
+if [[ $option == "cascade" ]]
+then
+  awk -v c="$col" '
+  BEGIN { FS="|" ; OFS="|" }
+  { if ( $c == "") 
+       print $0
+  }
+' "$data_file" > "$data_file.temp" && mv "$data_file.temp"  "$data_file" || rm -f "$temp"
+
+elif [[ $option == "set null" ]]
+then
+  awk -v c="$col" '
+  BEGIN { FS="|" ; OFS="|" }
+  {    $c = "" 
+       print $0
+  }
+' "$data_file" > "$data_file.temp" && mv "$data_file.temp"  "$data_file" || rm -f "$temp"
+fi
+
+# update meta_file of child that have reference to my table.
+# remove it's fk and the references
+awk -v n="$col" '	
+BEGIN { FS=":" ; OFS=":" }
+{
+  if (NR == n){
+	  $7 = ""
+	  $8 = ""
+	  $9 = ""
+	  $10 = ""
+  }
+  print $0
+}
+' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file" || rm -f "$temp"
+done <<< "$fks"
+
+done
+
+####################################  delete the table itself
+rm -f "$full_path/$table_name" "$full_path/$table_name.meta"
+echo "Table deleted."
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
