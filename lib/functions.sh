@@ -1,15 +1,77 @@
 #!/usr/bin/bash
 ## functions
 ###########################################################################
+function check_column_name(){
 
+while true
+do
+   if [[ $col_name == '#' ]]
+   then 
+      echo Finished
+      break
+   fi
+   ((flag=0)) # search if this name is already used before.
+   all_cols_name=$( cut -d : -f 1 $table_meta_file) 
+   for i in $all_cols_name
+   do
+     if [[ $col_name == $i ]]; then 
+     ((flag=1)) 
+     fi
+   done
+   
+   # check for input of user is valid or not   
+   if [[ ! $col_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
+   then
+	     echo "Invalid_name"
+	     echo "Don't enter empty string"
+	     echo "Enter name start with alpgabatic or underscore"
+	     read -p "ReEnter the Column name or(# to finish) :" col_name
+   elif [[ $flag -eq 1  ]]; then  
+	   echo "This column is already exists."
+	   read -p "ReEnter the Column name or(# to finish) :" col_name
+	      
+  else break
+  fi
+done
+
+}
+#---------------------------------------------------------------------
+function composite_key(){
+  table_path="$(cd "$( dirname "$0" )" && pwd)/../DB/$db_name/$table_name"
+  all_fks=$(cut -d : -f 3 "$table_path.meta") 
+  ((flag=0))
+  for i in $all_fks 
+  do
+	if [[ $i == 'True' ]] 
+	then 
+		((flag=1))
+		 break
+	fi
+ done
+ if [[ $flag -eq 1 ]] 
+ then
+	read -p "There is Primary key already in table . Do you want to make them composite key ? Press Y if YES ot N for Not. " ck
+	if [[ $ck =~ ^[Yy]$ || $ck =~ ^[Yy][Ee][Ss]$ ]] 
+	then  
+		awk -F: -v OFS=: '$3=="True"{$5="False"} 1' "$table_path.meta" > "$table_path.meta.tmp" \
+		&& mv "$table_path.meta.tmp" "$table_path.meta"
+		meta+=":True:False:False"
+		return 1
+	else return 0
+	fi
+else meta+=":True:False:True"; return 1
+fi
+  
+}
+#----------------------------------------------------------------------------
 function check_referenec_table(){
 read -p "Enter the name of table that referenec to or (# to cancel) " table_fk
 while true
 do   
 	table_path="$(cd "$( dirname "$0" )" && pwd)/../DB/$db_name/$table_fk.meta"
-	if [[ $table_fk =~ ^[#]$ ]] 
+	if [[ $table_fk == '#' ]] 
 	then
-		  meta+=":False::"
+		  meta+=":False::::"
 		  return 1
 	elif [[ -f $table_path ]] 
 	then 
@@ -27,23 +89,22 @@ while true
 do
         
 	table_path="$(cd "$( dirname "$0" )" && pwd)/../DB/$db_name/$table_fk"
-	if [[ $col_fk =~ ^[#]$ ]] 
+	if [[ $col_fk == '#' ]] 
 	then
-	  meta+=":False::"
+	  meta+=":False::::"
 	  return 1
 	 fi 
 	  
 	all_columns=$(cut -d : -f 1 "$table_path.meta") 
-	flag=0
+	((flag=0))
 	for i in $all_columns 
 	do
-		if [[ $i == "$col_fk" ]] 
-		then 
-		flag=1
+		if [[ $i == "$col_fk" ]]; then 
+		((flag=1))
 		 break
 		fi
 	done
-	if [[ $flag = 1 ]] 
+	if [[ $flag -eq 1 ]] 
 	then 
 		meta+=":True:$table_fk:$col_fk" 
 		break
@@ -52,34 +113,7 @@ do
 done
 return 0
 }
-#---------------------------------------------------------------------
-function composite_key(){
-  table_path="$(cd "$( dirname "$0" )" && pwd)/../DB/$db_name/$table_name"
-  all_fks=$(cut -d : -f 3 "$table_path.meta") 
-  flag=0
-  for i in $all_fks 
-  do
-	if [[ $i = 'True' ]] 
-	then 
-		flag=1
-		 break
-	fi
- done
- if [[ $flag = 1 ]] 
- then
-	read -p "There is Primary key already in table . Do you want to make them composite key ? Press Y if YES ot N for Not. " ck
-	if [[ $ck =~ ^[Yy]$ || $ck =~ ^[Yy][Ee][Ss]$ ]] 
-	then  
-		awk -F: -v OFS=: '$3=="True"{$5="False"} 1' "$table_path.meta" > "$table_path.meta.tmp" \
-		&& mv "$table_path.meta.tmp" "$table_path.meta"
-		meta+=":True:False:False"
-		return 1
-	else return 0
-	fi
-else meta+=":True:False:True"; return 1
-fi
-  
-}
+
 #--------------------------------------------------
 function delete_options(){
 delete_op=""
@@ -118,63 +152,29 @@ select option in "CASCADE" "SET NULL" "RESTRICT"
  meta+=":$update_op"
 }
 #------------------------------------------------------
-function check_column_name(){
-
+function check_on_default_value(){
+if [[ "$Dtype" == "number" ]]; then
 while true
 do
-   if [[ $col_name =~ ^[#]$ ]]
-   then 
-      echo Finished
-      break
-   fi
-   flag=0 # search if this name is already used before.
-   all_cols_name=$( cut -d : -f 1 $table_meta_file) 
-   for i in $all_cols_name
-   do
-     if [[ $col_name == $i ]]; then 
-     flag=1 
-     fi
-   done
-   
-   # check for input of user is valid or not   
-   if [[ ! $col_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
-   then
-	     echo "Invalid_name"
-	     echo "Don't enter empty string"
-	     echo "Enter name start with alpgabatic or underscore"
-	     read -p "ReEnter the Column name or(# to finish) :" col_name
-   elif [[ $flag = 1  ]]; then  
-	   echo "This column is already exists."
-	   read -p "ReEnter the Column name or(# to finish) :" col_name
-	      
-  else break
+  if [[ ! $df_value =~ ^[0-9]*$ ]]; then
+    read -p "Invalid Value Please Reenter the correct value. :" df_value
+  else meta+=":$df_value"; break  
   fi
 done
-
+else meta+=":$df_value"
+fi
 }
-#---------------------------------------------
+#--------------------------------------------
 function check_on_value_of_condition(){
 while true
 do 
   if [[ ! $value =~ ^[0-9]*$ ]]; then
      read -p "Invalid value Please Reenter the correct value :" value 
-  else meta+=":$value"; break
+  else meta+=":True:$operator:$value"; break
   fi
 done
 }
 #---------------------------------------------
-function check_on_default_value(){
-if [[ $Dtype == "number" ]]; then
-while true
-do
-  if [[ ! $df_value =~ ^[0-9]*$ ]]; then
-    read -p "Invalid Value Please Reenter teh correct value. :" df_value
-  else meta+=":$df_value"; break  
-  fi
-done
-fi
-}
-
 
 
 
