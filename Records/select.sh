@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# This script is sourced by the menu, so it uses "return" and relies on
+# $DB_DIR and $db_name coming from the caller.
+
+# Reset variables so values from a previous run never leak into this one
 selected_positions=()
 header=""
 where_column=""
