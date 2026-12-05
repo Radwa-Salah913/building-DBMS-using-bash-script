@@ -3,29 +3,33 @@
 full_path="$DB_DIR/$db_name"
 source "$full_path/../../lib/update_table_functions.sh"
 
-read -p "Enter the table name(# to cancel): " table_name
+read -rp "Enter the table name(# to cancel): " table_name
 while true
 do
- if [[ $table_name == "#" ]]
+ table_name=${table_name,,}
+ if [[ "$table_name" == "#" ]]
  then 
    echo "Cancelled"; return
- elif [[ ! $table_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
+ elif [[ ! "$table_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
  then 
-   read -p "Invalid table name Reenter the table name(# to cancel): " table_name
+   read -rp "Invalid table name Reenter the table name(# to cancel): " table_name
  elif [[ ! -f "$full_path/$table_name.meta" ]]
  then 
-   read -p "this table doesn't not exist Reenter the table name or (# to cancel): " table_name
+   read -rp "this table doesn't not exist Reenter the table name or (# to cancel): " table_name
+   
+ elif [[ is_reserved "$table_name" ]]; then
+          read -rp "Invalid name ReENter the column name " col_name  
  else break
 fi
 
 done
-read -p "Are you sure you want update this table permentally? Press Y for yes or N for No :" is_sure
+read -rp "Are you sure you want update this table permentally? Press Y for yes or N for No :" is_sure
 if [[ ! ($is_sure =~ ^[Yy]$ || $is_sure =~ ^[Yy][Ee][Ss]$) ]]
 then return
 fi
 ############################################################################
 # make user choose what would he want?
-select op in "Change_Column_Name" "Change_Column_Datatype" "Change_Column_Constrains" "Add_New_Column" "Delete_Column" "Exit"
+select op in "Change_Column_Name" "Change_Column_Datatype" "Add_New_Column_Constrains" "Add_New_Column" "Delete_Column" "Exit"
 do
 case $REPLY in
 1)Change_Column_Name ; break;;

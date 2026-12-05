@@ -194,109 +194,94 @@ if [[ "$value" == "NULL" ]]; then
   done < "$table_path"
  fi
 
-                # 6.6 Foreign Key check
+# 6.6 Foreign Key check
  if [[ "$is_FK" == "True" && "$value" != "NULL" ]]; then
   reference_table_path="$DB_DIR/$db_name/$reference_table_name"
   reference_meta_path="$reference_table_path.meta"
 
-                    if [[ ! -f "$reference_table_path" || ! -f "$reference_meta_path" ]]; then
-                        echo "Error: Referenced table does not exist."
-                        return 1
-                    fi
+ if [[ ! -f "$reference_table_path" || ! -f "$reference_meta_path" ]]; then
+  echo "Error: Referenced table does not exist."
+    return 1
+    fi
 
-                    reference_column_number=0
-                    current_number=1
+   reference_column_number=0
+   current_number=1
 
   while read -r reference_line || [[ -n "$reference_line" ]]
        do
-                        reference_column=$(echo "$reference_line" | cut -d':' -f1)
+       reference_column=$(echo "$reference_line" | cut -d':' -f1)
 
-                        if [[ "$reference_column" == "$reference_column_name" ]]; then
-                            reference_column_number=$current_number
-                            break
-                        fi
+     if [[ "$reference_column" == "$reference_column_name" ]]; then
+      reference_column_number=$current_number
+      break
+    fi
 
-                        current_number=$((current_number + 1))
+   current_number=$((current_number + 1))
+   done < "$reference_meta_path"
 
-                    done < "$reference_meta_path"
+  if [[ "$reference_column_number" -eq 0 ]]; then
+  echo "Error: Referenced column does not exist."
+   return 1
+      fi
+      reference_found=False
+   while read -r reference_record
+    do
+reference_value=$(echo "$reference_record" | cut -d'|' -f"$reference_column_number")
+  if [[ "$reference_value" == "$value" ]]; then
+     reference_found=True
+      break
+      fi
+ done < "$reference_table_path"
+  if [[ "$reference_found" == "False" ]]; then
+    echo "Error: Foreign key value does not exist."
+      return 1
+      fi
+   fi
 
-                    if [[ "$reference_column_number" -eq 0 ]]; then
-                        echo "Error: Referenced column does not exist."
-                        return 1
-                    fi
+ # 6.7 CHECK constraint
 
-                    reference_found=False
-
-                    while read -r reference_record
-                    do
-                        reference_value=$(echo "$reference_record" | cut -d'|' -f"$reference_column_number")
-
-                        if [[ "$reference_value" == "$value" ]]; then
-                            reference_found=True
-                            break
-                        fi
-
-                    done < "$reference_table_path"
-
-                    if [[ "$reference_found" == "False" ]]; then
-                        echo "Error: Foreign key value does not exist."
-                        return 1
-                    fi
-
-                fi
-
-                # 6.7 CHECK constraint
-
-                if [[ "$check" == "True" ]]; then
-
-                    if [[ "$data_type" == "number" ]]; then
-
-                        if [[ ! "$check_value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
-                            echo "Invalid numeric CHECK value for $column_name."
-                            return 1
-                        fi
-
-                        case "$operator" in
-                            ">"|"<"|">="|"<="|"="|"!=")
-                                result=$(echo "$value $operator $check_value" | bc -l)
+    if [[ "$check" == "True" ]]; then
+      if [[ "$data_type" == "number" ]]; then
+  if [[ ! "$check_value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+     echo "Invalid numeric CHECK value for $column_name."
+  return 1
+       fi
+  case "$operator" in  ">"|"<"|">="|"<="|"="|"!=")
+   result=$(echo "$value $operator $check_value" | bc -l)
                                 ;;
                             *)
-                                echo "Invalid CHECK operator."
-                                return 1
-                                ;;
-                        esac
+  echo "Invalid CHECK operator."
+  return 1
+     ;;
+   esac
 
-                        if [[ "$result" != "1" ]]; then
-                            echo "CHECK constraint failed for $column_name."
-                            return 1
-                        fi
+   if [[ "$result" != "1" ]]; then
+     echo "CHECK constraint failed for $column_name."
+    return 1
+          fi
+  else
 
-                    else
-
-                        case "$operator" in
+ case "$operator" in
                             "=")
-                                if [[ "$value" != "$check_value" ]]; then
-                                    echo "CHECK constraint failed for $column_name."
-                                    return 1
-                                fi
-                                ;;
-                            "!=")
-                                if [[ "$value" == "$check_value" ]]; then
-                                    echo "CHECK constraint failed for $column_name."
-                                    return 1
-                                fi
-                                ;;
-                            *)
-                                echo "String CHECK supports only = and !=."
-                                return 1
-                                ;;
-                        esac
-
-                    fi
-
-                fi
-
-            fi
+  if [[ "$value" != "$check_value" ]]; then
+      echo "CHECK constraint failed for $column_name."
+       return 1
+  fi
+  ;;
+    "!=")
+  if [[ "$value" == "$check_value" ]]; then
+       echo "CHECK constraint failed for $column_name."
+           return 1
+      fi
+      ;;
+        *)
+          echo "String CHECK supports only = and !=."
+              return 1
+               ;;
+      esac
+ fi
+  fi
+  fi
 
             # 6.8 Build record
 
@@ -350,55 +335,42 @@ return 1
 
         elif [[ "$pk_count" -gt 1 ]]; then
 
-            while read -r existing_record
-            do
-                if [[ "$existing_record" != "" ]]; then
+  while read -r existing_record
+  do
+    if [[ "$existing_record" != "" ]]; then
+      pk_match=True
+       pk_column_number=1
 
-                    pk_match=True
-                    pk_column_number=1
+   while [[ "$pk_column_number" -le "$column_count" ]]
+        do
+     metadata_line=$(sed -n "${pk_column_number}p" "$meta_path")
+     is_PK=$(echo "$metadata_line" | cut -d':' -f3)
+     if [[ "$is_PK" == "True" ]]; then
+    new_pk_value=$(echo "$new_record" | cut -d'|' -f"$pk_column_number")
+    old_pk_value=$(echo "$existing_record" | cut -d'|' -f"$pk_column_number")
 
-                    while [[ "$pk_column_number" -le "$column_count" ]]
-                    do
-                        metadata_line=$(sed -n "${pk_column_number}p" "$meta_path")
-                        is_PK=$(echo "$metadata_line" | cut -d':' -f3)
+  if [[ "$new_pk_value" != "$old_pk_value" ]]; then
+    pk_match=False
+        break
+     fi
+fi
+   pk_column_number=$((pk_column_number + 1))
+done
 
-                        if [[ "$is_PK" == "True" ]]; then
-
-                            new_pk_value=$(echo "$new_record" | cut -d'|' -f"$pk_column_number")
-                            old_pk_value=$(echo "$existing_record" | cut -d'|' -f"$pk_column_number")
-
-                            if [[ "$new_pk_value" != "$old_pk_value" ]]; then
-                                pk_match=False
-                                break
-                            fi
-
-                        fi
-
-                        pk_column_number=$((pk_column_number + 1))
-                    done
-
-                    if [[ "$pk_match" == "True" ]]; then
-                        echo "Error: Duplicate Primary Key combination."
-                        return 1
-                    fi
-
-                fi
-
-            done < "$table_path"
-
-        fi
-
-        # 8. Insert record
-
-        echo "$new_record" >> "$table_path"
-
-        echo "Record inserted successfully."
-
+  if [[ "$pk_match" == "True" ]]; then
+     echo "Error: Duplicate Primary Key combination."
+       return 1
+     fi
+   fi
+ done < "$table_path"
+fi
+ # 8. Insert record
+  echo "$new_record" >> "$table_path"
+   echo "Record inserted successfully."
     else
-        echo "Metadata file does not exist."
-        return 1
-    fi
-
+      echo "Metadata file does not exist."
+     return 1
+  fi
 else
     echo "Table does not exist."
     return 1

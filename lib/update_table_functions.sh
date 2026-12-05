@@ -3,6 +3,7 @@ function Ckeck_Column(){
 read -rp "Enter the column name >" old_column_name
 while true
 do
+  old_column_name=${old_column_name,,}
   if [[ $old_column_name == '#' ]]; then
   echo "Cancelled"; return 1
   fi
@@ -39,6 +40,7 @@ read -rp "Enter the New column Name >" new_column_name
 
 while true
 do
+   new_column_name=${new_column_name,,}
    existing_columns=$(cut -d : -f 1 "$full_path/$table_name.meta" )
   ((flag=0))
   for i in $existing_columns
@@ -53,11 +55,14 @@ do
    echo "Cancelled"; return 0
   
   elif [[ ! $new_column_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then 
-   read -p "Invalid column name Reenter the column name(# to cancel): " new_column_name
+   read -rp "Invalid column name Reenter the column name(# to cancel): " new_column_name
    
   elif [[ $flag -eq 1 ]]; then
-   read -p "this column is already exists Reenter the New column name or (# to cancel): " new_column_name 
+   read -rp "this column is already exists Reenter the New column name or (# to cancel): " new_column_name 
 
+  elif [[ is_reserved "$new_column_name" ]]; then
+   read -rp "this name is reserved ReENter the NEW column name (# to cancel):" new_column_name 
+          
  else break
  fi
 
@@ -83,7 +88,7 @@ awk -v oc="$old_column_name" -v nc="$new_column_name" '
     }
 ' "$data" > "$data.temp" && mv "$data.temp" "$data"
 
-
+# check if this column is a FK in another table.
 for m in "$full_path"/*.meta; do
 awk  -v t="$table_name" -v oc="$old_column_name" -v nc="$new_column_name" '
   BEGIN{ FS=":" ; OFS=":" }
@@ -112,6 +117,13 @@ case $REPLY in
 *)echo "INvalid Option";;
 esac
 done
+#check if there is data already exist
+lines=$(wc -l < "$full_path/$table_name")
+
+if (( lines > 1 )); then
+    echo  " table '$table_name' already has data. You can't change a column's datatype."
+else
+  
 
 awk -v oc="$old_column_name" -v nd="$new_Datatype" '
   BEGIN{ FS=":" ; OFS=":" }
@@ -124,6 +136,8 @@ awk -v oc="$old_column_name" -v nd="$new_Datatype" '
 ' "$full_path/$table_name.meta" > "$full_path/$table_name.meta.temp" && mv "$full_path/$table_name.meta.temp" "$full_path/$table_name.meta"
 
 echo "Done the column changed :)"
+
+fi
 }
 #-------------------------------------------------------
 function Delete_Column(){
@@ -175,7 +189,7 @@ Dtype=$(awk -v oc="$old_column_name" ' BEGIN {FS=":" } {if($1 == oc) {print $2} 
 is_pk=$(awk -v oc="$old_column_name" ' BEGIN {FS=":" } {if($1 == oc) {print $3} }' "$meta_file") # get the current PK flag
 
 echo "Select which constrain you want to change :"
-select op in "accept Nulls" "Unique" "Default value" "Foreign key" "Check Condition" "Exit"
+select op in "accept Nulls" "Unique" "Default value" "Foreign key" "Check Condition" "Primary key" "Exit"
 do
   if [[ $is_pk == "True" && $REPLY =~ ^[1-4]$ ]]; then
     echo "This column is primary key, you can't change its constraints."
@@ -275,8 +289,8 @@ do
       }
     ' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file"
     break;;
-
   
+  #------------------------------------------------------------------------------
   5)
     read -rp "Do you want to add a condition ? press Y for YES or N to remove the old one " ans
     if [[ $ans =~ ^[Yy]$ || $ans =~ ^[Yy][Ee][Ss]$ ]]; then
@@ -339,9 +353,17 @@ do
       }
     ' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file"
     break;;
+   #-----------------------------------------------------------------
+  6) 
+     if [[ "$is_pk" == "True" ]]; then
+            echo "Column '$old_column_name' is already part of the primary key."
+            break
+        fi
+        composite_key 
     
     
-  6) echo "Cancelled"; return 0;;
+   #------------------------------------------------------------- 
+  7) echo "Cancelled"; return 0;;
   *) echo "Invalid Option";;
   esac
   
