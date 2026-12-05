@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 
 full_path="$(cd "$(dirname "$0")" && pwd )"/../DB/$db_name
-read -p "Enter the table name(# to cancel): " table_name
+read -rp "Enter the table name(# to cancel): " table_name
 while true
 do
  if [[ $table_name == "#" ]]
@@ -9,15 +9,15 @@ do
    echo "Cancelled"; return
  elif [[ ! $table_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
  then 
-   read -p "Invalid Column name Reenter the table name(# to cancel): " table_name
+   read -rp "Invalid table name Reenter the table name(# to cancel): " table_name
  elif [[ ! -f "$full_path/$table_name.meta" ]]
  then 
-   read -p "this table is not exists Reenter teh table name or (# to cancel): " table_name
+   read -rp "this table is not exists Reenter the table name or (# to cancel): " table_name
  else break
 fi
 
 done
-read -p "Do you sure you want delete this table permentally? Press Y for yes or N for No :" is_sure
+read -rp "Do you sure you want delete this table permentally? Press Y for yes or N for No :" is_sure
 if [[ ! ($is_sure =~ ^[Yy]$ || $is_sure =~ ^[Yy][Ee][Ss]$) ]]
 then return
 fi

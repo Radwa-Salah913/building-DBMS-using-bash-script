@@ -1,5 +1,4 @@
 id:number:True:False:False:False::::::False::
-last_name:string:False:False:False:False:::::helmi:False::
-salary:number:False:True:False:False:::::8000True:>=:8000
-email:string:True:False:False:False::::::False::
-department_id:number:False:True:False:True::::::False::
+name:string:False:False:False:False:::::Radoda:False::
+department_id:number:False:True:False:True:departments:department_id:cascade:set null::False::
+project_num:number:False:True:False:False::::::False::

@@ -25,10 +25,10 @@ do
 	     echo "Invalid_name"
 	     echo "Don't enter empty string"
 	     echo "Enter name start with alpgabatic or underscore"
-	     read -p "ReEnter the Column name or(# to finish) :" col_name
+	     read -rp "ReEnter the Column name or(# to finish) :" col_name
    elif [[ $flag -eq 1  ]]; then  
 	   echo "This column is already exists."
-	   read -p "ReEnter the Column name or(# to finish) :" col_name
+	   read -rp "ReEnter the Column name or(# to finish) :" col_name
 	      
   else break
   fi
@@ -50,7 +50,7 @@ function composite_key(){
  done
  if [[ $flag -eq 1 ]] 
  then
-	read -p "There is Primary key already in table . Do you want to make them composite key ? Press Y if YES ot N for Not. " ck
+	read -rp "There is Primary key already in table . Do you want to make them composite key ? Press Y if YES ot N for Not. " ck
 	if [[ $ck =~ ^[Yy]$ || $ck =~ ^[Yy][Ee][Ss]$ ]] 
 	then  
 		awk -F: -v OFS=: '$3=="True"{$5="False"} 1' "$table_path.meta" > "$table_path.meta.tmp" \
@@ -65,7 +65,7 @@ fi
 }
 #----------------------------------------------------------------------------
 function check_referenec_table(){
-read -p "Enter the name of table that referenec to or (# to cancel) " table_fk
+read -rp "Enter the name of table that referenec to or (# to cancel) " table_fk
 while true
 do   
 	table_path="$(cd "$( dirname "$0" )" && pwd)/../DB/$db_name/$table_fk.meta"
@@ -78,13 +78,13 @@ do
 		check_referenec_column
 		return $?	
 	else 
-	read -p "this table is not exists ReEnter the table name correctly or (# to cancel) :" table_fk
+	read -rp "this table is not exists ReEnter the table name correctly or (# to cancel) :" table_fk
 	fi  
 done
 }
 #--------------------------------------------------------------------------
 function check_referenec_column(){
-read -p "Enter the name of column in the table that referenec to  " col_fk
+read -rp "Enter the name of column in the table that referenec to  " col_fk
 while true
 do
         
@@ -108,7 +108,7 @@ do
 	then 
 		meta+=":True:$table_fk:$col_fk" 
 		break
-	else read -p "this column is not exists ReEnter the column name correctly or (# to cancel) :" col_fk
+	else read -rp "this column is not exists ReEnter the column name correctly or (# to cancel) :" col_fk
 	fi 
 done
 return 0
@@ -157,7 +157,7 @@ if [[ "$Dtype" == "number" ]]; then
 while true
 do
   if [[ ! $df_value =~ ^[0-9]*$ ]]; then
-    read -p "Invalid Value Please Reenter the correct value. :" df_value
+    read -rp "Invalid Value Please Reenter the correct value. :" df_value
   else meta+=":$df_value"; break  
   fi
 done
@@ -169,22 +169,141 @@ function check_on_value_of_condition(){
 while true
 do 
   if [[ ! $value =~ ^[0-9]*$ ]]; then
-     read -p "Invalid value Please Reenter the correct value :" value 
+     read -rp "Invalid value Please Reenter the correct value :" value 
   else meta+=":True:$operator:$value"; break
   fi
 done
 }
 #---------------------------------------------
 
+##########################################################################
+#########################################################################
+#########################################################################
 
+function add_column(){
 
+while true
+do
 
+meta=""
+if [[ -s "$table_meta_file" ]]; then # -s return true if file_size>0 then mean it contain a data.
+read -rp "Enter the next Column name or (# to finish) :" col_name 
+else read -rp "Enter Column name or (# to finish) :" col_name 
+fi
 
+check_column_name 
 
+if [[ $col_name == '#' ]] # no longer accept more columns.
+   then 
+      break
+   fi
+meta="$col_name"
+######################### Data Type
+  Dtype=""
+  echo "Select the Datatype from the following list :"
+  PS3="Your choice >"
+  select Dtype in "Number" "String" 
+  do
+     case $REPLY in
+     1)meta+=":number"; Dtype="number"; break;;
+     2)meta+=":string"; Dtype="string"; break;;
+     *) echo "Invalid Option" ;;
+     esac
+  done
+  ################## PK/not-null/unique constrains
+  
+ read -rp "Do you want to make this column Primary key? press Y for YES or N for NO " pk
+ if [[ $pk =~ ^[Yy]$ || $pk =~ ^[Yy][Ee][Ss]$ ]] # if it's PK then is not-null and unique and not a FK and not have default value.
+ then 
+   composite_key
+   fn=$?
+   if [[ $fn = 0 ]]; then
+    pk="n"
+   fi
+ fi
+ if [[ ! ( $pk =~ ^[Yy]$ || $pk =~ ^[Yy][Ee][Ss]$ ) ]]; then 
+     meta+=":False"
+     read -rp "Do you want to make this column accept nulls ? press Y for YES or N for NO " nll
+      if [[ $nll =~ ^[Yy]$ || $nll =~ ^[Yy][Ee][Ss]$ ]] 
+	 then  meta+=":True"
+	 else meta+=":False"
+      fi 
+     read -rp "Do you want to make this column unique values ? press Y for YES or N for NO " uq
+      if [[ $uq =~ ^[Yy]$ || $uq =~ ^[Yy][Ee][Ss]$ ]] 
+	 then  meta+=":True"
+	 else meta+=":False"
+      fi 
+ 
+ fi
+ ############## Foreign key and it's reference
+ if [[ ! ( $pk =~ ^[Yy]$ || $pk =~ ^[Yy][Ee][Ss]$ ) ]]; then
+	read -rp "this column is a forign key ? press Y for YES or N for NO " fk
+	if [[ $fk =~ ^[Yy]$ || $fk =~ ^[Yy][Ee][Ss]$ ]] 
+	 then 
+		 if check_referenec_table
+		 then
+		 delete_options
+		 update_options
+		 else meta+="::"
+		 fi
+	 else 
+	 meta+=":False::::"
+	fi  
+else meta+=":False::::"	
+fi
+############### Default constarin
+ if [[ ! ( $pk =~ ^[Yy]$ || $pk =~ ^[Yy][Ee][Ss]$ ) ]]; then 
+	read -rp "Do you want make default value for the column ? press Y for YES or N for NO " df 
+	if [[ $df =~ ^[Yy]$ || $df =~ ^[Yy][Ee][Ss]$ ]] 
+	 then 
+	     read -rp "Enter the default value >" df_value
+	     check_on_default_value
+	 else meta+=":"
+	fi 
+else meta+=":"	
+fi
+	
+############ check constarin (opeartor and value)
+read -rp "Do you want to add a condition want to validate through insert values ? press Y for YES or N for NO " chk
+ if [[ $chk =~ ^[Yy]$ || $chk =~ ^[Yy][Ee][Ss]$ ]] # if yes then we will take operator and value to compaire.
+ then
+   operator=""
+   PS3="Choose an operator >"
+   select option in "=" ">" "<" "!=" ">=" "<="
+   do
+   case $REPLY in
+    1)operator="="; break;;
+    2)operator=">"; break;;
+    3)operator="<"; break;;
+    4)operator="!="; break;;
+    5)operator=">="; break;;
+    6)operator="<="; break;;
+    *) echo "Invalid Oprtion" ;;
+    esac
+   done
 
+   read -rp "enter the value : " value 
+   check_on_value_of_condition
+   
+else
+  meta+=":False::"
+ fi
 
+#append to file 
+echo "$meta" >> "$table_meta_file"
 
+local data_file="$full_path/$table_name"
+awk  -v col="$col_name" '
+BEGIN{ FS="|" ; OFS="|" }
+{
+if( NR==1 ){ print $0, col; next }   
+else { print $0, "" }         
+  
+}
+' "$data_file" > "$data_file.tmp" && mv "$data_file.tmp" "$data_file"
 
+done
+}
 
 
 
