@@ -17,7 +17,7 @@ do
     echo "5) Exit"
 
 
-    read -p "Choose an option: " main_choice
+    read -r -p "Choose an option: " main_choice
     main_choice=$(echo "$main_choice" | tr '[:upper:]' '[:lower:]')
 
     case "$main_choice" in
@@ -30,7 +30,7 @@ do
             ;;
 
         "3" | "connect to database")
-            read -p "Enter database name: " input_db
+            read -r -p "Enter database name: " input_db
 
             if [[ -d "$DB_DIR/$input_db" ]]; then
                 db_name="$input_db"
@@ -54,7 +54,7 @@ do
                     echo "9) Back to Main Menu"
 
 
-                    read -p "Choose an operation: " connected_choice
+                    read -r -p "Choose an operation: " connected_choice
                     connected_choice=$(echo "$connected_choice" | tr '[:upper:]' '[:lower:]')
 
                     case "$connected_choice" in

@@ -1,7 +1,7 @@
 
 #!/bin/bash
 
-read -p "Enter the table you want to select from: " table_name
+read -r -p "Enter the table you want to select from: " table_name
 
 table_path="$DB_DIR/$db_name/$table_name"
 meta_path="$table_path.meta"
@@ -10,14 +10,14 @@ if [[ -f "$table_path" ]]; then
 
     if [[ -f "$meta_path" ]]; then
 
-        read -p "Enter the column names you want to select (separated by commas, or *): " columns
-        read -p "Do you want to add a WHERE condition? (y/n): " choice
+        read -r -p "Enter the column names you want to select (separated by commas, or *): " columns
+        read -r -p "Do you want to add a WHERE condition? (y/n): " choice
 
         if [[ "$choice" == "y" ]]; then
 
-            read -p "Enter the WHERE column: " where_column
-            read -p "Enter the WHERE operator (=, !=, >, <, >=, <=): " operator
-            read -p "Enter the WHERE value: " where_value
+            read -r -p "Enter the WHERE column: " where_column
+            read -r -p "Enter the WHERE operator (=, !=, >, <, >=, <=): " operator
+            read -r -p "Enter the WHERE value: " where_value
 
             case "$operator" in
                 "="|"!="|">"|"<"|">="|"<=")
@@ -39,7 +39,7 @@ if [[ -f "$table_path" ]]; then
         where_position=0
         where_type=""
 
-        while read line || [[ -n "$line" ]]
+        while read -r line || [[ -n "$line" ]]
         do
             column_name=$(echo "$line" | cut -d':' -f1)
 
@@ -80,7 +80,7 @@ if [[ -f "$table_path" ]]; then
 
             column_count=0
 
-            while read line || [[ -n "$line" ]]
+            while read -r line || [[ -n "$line" ]]
             do
                 column_name=$(echo "$line" | cut -d':' -f1)
 
@@ -106,7 +106,7 @@ if [[ -f "$table_path" ]]; then
                 column_count=0
                 found=0
 
-                while read line || [[ -n "$line" ]]
+                while read -r line || [[ -n "$line" ]]
                 do
                     column_name=$(echo "$line" | cut -d':' -f1)
 
@@ -138,7 +138,7 @@ if [[ -f "$table_path" ]]; then
 
         found_rows=0
 
-        while read line || [[ -n "$line" ]]
+        while read -r line || [[ -n "$line" ]]
         do
 
             match=1

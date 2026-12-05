@@ -1,7 +1,7 @@
 
 #!/bin/bash
 
-read -p "Enter the table you want to delete from: " table_name
+read -r -p "Enter the table you want to delete from: " table_name
 
 table_path="$DB_DIR/$db_name/$table_name"
 meta_path="$DB_DIR/$db_name/$table_name.meta"
@@ -23,13 +23,13 @@ add_condition="y"
 
 while [[ "$add_condition" == "y" || "$add_condition" == "Y" ]]
 do
-    read -p "Enter the column name: " column_name
+    read -r -p "Enter the column name: " column_name
 
     column_position=0
     column_found="False"
     data_type=""
 
-    while read meta_line || [[ -n "$meta_line" ]]
+    while read -r meta_line || [[ -n "$meta_line" ]]
     do
         current_column=$(echo "$meta_line" | cut -d':' -f1)
         current_type=$(echo "$meta_line" | cut -d':' -f2)
@@ -49,7 +49,7 @@ do
         return 1
     fi
 
-    read -p "Enter the operator (=, !=, >, <, >=, <=): " operator
+    read -r -p "Enter the operator (=, !=, >, <, >=, <=): " operator
 
     if [[ "$operator" != "=" && "$operator" != "!=" &&
           "$operator" != ">" && "$operator" != "<" &&
@@ -66,7 +66,7 @@ do
         return 1
     fi
 
-    read -p "Enter the value: " condition_value
+    read -r -p "Enter the value: " condition_value
 
     if [[ "$condition_value" == *"|"* ]]; then
         echo "Value cannot contain the | delimiter."
@@ -87,7 +87,7 @@ do
     echo "$operator" >> "$conditions_path"
     echo "$condition_value" >> "$conditions_path"
 
-    read -p "Add another condition? (y/n): " add_condition
+    read -r -p "Add another condition? (y/n): " add_condition
 done
 
 # 2. Find matching parent records
@@ -95,14 +95,14 @@ done
 > "$temp_path"
 > "$matched_path"
 
-while read line || [[ -n "$line" ]]
+while read -r line || [[ -n "$line" ]]
 do
     record_matches="True"
 
-    while read condition_position
+    while read -r condition_position
     do
-        read condition_operator
-        read condition_value
+        read -r condition_operator
+        read -r condition_value
 
         record_value=$(echo "$line" | cut -d'|' -f$((condition_position + 1)))
 
@@ -154,7 +154,7 @@ fi
 echo "Records that will be deleted:"
 cat "$matched_path"
 
-read -p "Are you sure? (y/n): " confirmation
+read -r -p "Are you sure? (y/n): " confirmation
 
 if [[ "$confirmation" != "y" && "$confirmation" != "Y" ]]; then
     echo "Deletion cancelled."
@@ -176,7 +176,7 @@ do
 
             child_column_position=0
 
-            while read child_meta_line || [[ -n "$child_meta_line" ]]
+            while read -r child_meta_line || [[ -n "$child_meta_line" ]]
             do
                 is_FK=$(echo "$child_meta_line" | cut -d':' -f6)
                 reference_table=$(echo "$child_meta_line" | cut -d':' -f7)
@@ -201,7 +201,7 @@ do
                     parent_column_position=0
                     parent_column_found="False"
 
-                    while read parent_meta_line || [[ -n "$parent_meta_line" ]]
+                    while read -r parent_meta_line || [[ -n "$parent_meta_line" ]]
                     do
                         parent_column=$(echo "$parent_meta_line" | cut -d':' -f1)
 
@@ -232,11 +232,11 @@ do
 
                     if [[ "$action" == "restrict" ]]; then
 
-                        while read child_line || [[ -n "$child_line" ]]
+                        while read -r child_line || [[ -n "$child_line" ]]
                         do
                             child_value=$(echo "$child_line" | cut -d'|' -f$((child_column_position + 1)))
 
-                            while read parent_line || [[ -n "$parent_line" ]]
+                            while read -r parent_line || [[ -n "$parent_line" ]]
                             do
                                 parent_value=$(echo "$parent_line" | cut -d'|' -f$((parent_column_position + 1)))
 
@@ -275,7 +275,7 @@ do
 
             child_column_position=0
 
-            while read child_meta_line || [[ -n "$child_meta_line" ]]
+            while read -r child_meta_line || [[ -n "$child_meta_line" ]]
             do
                 is_FK=$(echo "$child_meta_line" | cut -d':' -f6)
                 reference_table=$(echo "$child_meta_line" | cut -d':' -f7)
@@ -292,7 +292,7 @@ do
                     parent_column_position=0
                     parent_column_found="False"
 
-                    while read parent_meta_line || [[ -n "$parent_meta_line" ]]
+                    while read -r parent_meta_line || [[ -n "$parent_meta_line" ]]
                     do
                         parent_column=$(echo "$parent_meta_line" | cut -d':' -f1)
 
@@ -316,12 +316,12 @@ do
 
                     > "$child_temp_path"
 
-                    while read child_line || [[ -n "$child_line" ]]
+                    while read -r child_line || [[ -n "$child_line" ]]
                     do
                         child_value=$(echo "$child_line" | cut -d'|' -f$((child_column_position + 1)))
                         child_matches="False"
 
-                        while read parent_line || [[ -n "$parent_line" ]]
+                        while read -r parent_line || [[ -n "$parent_line" ]]
                         do
                             parent_value=$(echo "$parent_line" | cut -d'|' -f$((parent_column_position + 1)))
 

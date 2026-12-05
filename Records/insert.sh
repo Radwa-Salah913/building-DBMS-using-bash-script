@@ -3,7 +3,7 @@
 
 # 1. Table validation
 
-read -p "Enter the table you want to insert values in: " table_name
+read -r -p "Enter the table you want to insert values in: " table_name
 
 table_path="$DB_DIR/$db_name/$table_name"
 meta_path="$table_path.meta"
@@ -17,7 +17,7 @@ if [[ -f "$table_path" ]]; then
         column_count=0
         pk_count=0
 
-        while read line || [[ -n "$line" ]]
+        while read -r line || [[ -n "$line" ]]
         do
             column_name=$(echo "$line" | cut -d':' -f1)
             is_PK=$(echo "$line" | cut -d':' -f3)
@@ -42,7 +42,6 @@ if [[ -f "$table_path" ]]; then
         echo ""
         echo "Table: $table_name"
         echo "Enter values in this column order:"
-        echo "--------------------------------"
 
         display_number=1
 
@@ -78,11 +77,11 @@ if [[ -f "$table_path" ]]; then
             display_number=$((display_number + 1))
         done
 
-        echo "--------------------------------"
+
 
         # 4. Enter values
 
-        read -p "Enter values separated by | (or q to cancel): " values
+        read -r -p "Enter values separated by | (or q to cancel): " values
 
         while true
         do
@@ -92,7 +91,7 @@ if [[ -f "$table_path" ]]; then
 
             elif [[ "$values" == "" ]]; then
                 echo "Record cannot be empty."
-                read -p "Re-enter values (or q to cancel): " values
+                read -r -p "Re-enter values (or q to cancel): " values
 
             else
                 break
@@ -216,7 +215,7 @@ if [[ -f "$table_path" ]]; then
 
                 if [[ "$is_unique" == "True" && "$is_PK" != "True" ]]; then
 
-                    while read record
+                    while read -r record
                     do
                         if [[ "$record" != "" ]]; then
 
@@ -248,7 +247,7 @@ if [[ -f "$table_path" ]]; then
                     reference_column_number=0
                     current_number=1
 
-                    while read reference_line || [[ -n "$reference_line" ]]
+                    while read -r reference_line || [[ -n "$reference_line" ]]
                     do
                         reference_column=$(echo "$reference_line" | cut -d':' -f1)
 
@@ -268,7 +267,7 @@ if [[ -f "$table_path" ]]; then
 
                     reference_found=False
 
-                    while read reference_record
+                    while read -r reference_record
                     do
                         reference_value=$(echo "$reference_record" | cut -d'|' -f"$reference_column_number")
 
@@ -374,7 +373,7 @@ if [[ -f "$table_path" ]]; then
 
             new_pk_value=$(echo "$new_record" | cut -d'|' -f"$pk_column_number")
 
-            while read existing_record
+            while read -r existing_record
             do
                 if [[ "$existing_record" != "" ]]; then
 
@@ -393,7 +392,7 @@ if [[ -f "$table_path" ]]; then
 
         elif [[ "$pk_count" -gt 1 ]]; then
 
-            while read existing_record
+            while read -r existing_record
             do
                 if [[ "$existing_record" != "" ]]; then
 

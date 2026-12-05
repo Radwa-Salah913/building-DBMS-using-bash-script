@@ -22,10 +22,10 @@ get_column_position()
 {
     position=0
 
-    while read line || [[ "$line" != "" ]]
+    while read -r line || [[ "$line" != "" ]]
     do
         position=$((position + 1))
-        column_name=$(echo "$line" | cut -d':' -f1)
+        column_name=$(echo "$line" | cut -d':' -f1)s
 
         if [[ "$column_name" == "$2" ]]; then
             echo "$position"
@@ -168,7 +168,7 @@ record_matches()
 # Get table
 # --------------------------------------------------
 
-read -p "Enter the table you want to update: " table_name
+read -r -p "Enter the table you want to update: " table_name
 
 if [[ ! "$table_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
     echo "Invalid table name."
@@ -187,7 +187,7 @@ fi
 # Get column to update
 # --------------------------------------------------
 
-read -p "Enter the column you want to update: " update_column
+read -r -p "Enter the column you want to update: " update_column
 
 update_pos=$(get_column_position "$meta_path" "$update_column")
 
@@ -209,7 +209,7 @@ update_check=$(get_meta_field "$update_meta" 12)
 update_operator=$(get_meta_field "$update_meta" 13)
 update_check_value=$(get_meta_field "$update_meta" 14)
 
-read -p "Enter the new value: " new_value
+read -r -p "Enter the new value: " new_value
 
 if ! validate_value "$new_value" "$update_type" "$update_nullable" \
     "$update_check" "$update_operator" "$update_check_value"; then
@@ -233,7 +233,7 @@ touch "$conditions_file" "$matched_file" "$old_values_file"
 # Get WHERE conditions
 # --------------------------------------------------
 
-read -p "How many WHERE conditions do you want? " condition_count
+read -r -p "How many WHERE conditions do you want? " condition_count
 
 if [[ ! "$condition_count" =~ ^[1-9][0-9]*$ ]]; then
     fail "Invalid number of conditions."
@@ -251,7 +251,7 @@ while [[ "$counter" -lt "$condition_count" ]]
 do
     echo "Condition $((counter + 1))"
 
-    read -p "Enter column name: " where_column
+    read -r -p "Enter column name: " where_column
 
     where_pos=$(get_column_position "$meta_path" "$where_column")
 
@@ -270,22 +270,33 @@ do
     echo "5. >="
     echo "6. <="
 
-    read -p "Choose operator: " choice
+  read -r -p "Choose operator: " choice
 
-    case "$choice" in
-        1) operator="=" ;;
-        2) operator="!=" ;;
-        3) operator=">" ;;
-        4) operator="<" ;;
-        5) operator=">=" ;;
-        6) operator="<=" ;;
-        *)
-            fail "Invalid WHERE operator."
-            return 1
-            ;;
-    esac
+case "$choice" in
+    1 | "=")
+        operator="="
+        ;;
+    2 | "!=")
+        operator="!="
+        ;;
+    3 | ">")
+        operator=">"
+        ;;
+    4 | "<")
+        operator="<"
+        ;;
+    5 | ">=")
+        operator=">="
+        ;;
+    6 | "<=")
+        operator="<="
+        ;;
+    *)
+        fail "Invalid WHERE operator."
+        ;;
+esac
 
-    read -p "Enter comparison value: " where_value
+    read -r -p "Enter comparison value: " where_value
 
     if [[ "$where_type" == "number" &&
           ! "$where_value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
@@ -308,7 +319,7 @@ done
 line_number=0
 match_count=0
 
-while read line || [[ "$line" != "" ]]
+while read -r line || [[ "$line" != "" ]]
 do
     line_number=$((line_number + 1))
 
@@ -339,7 +350,7 @@ echo "Matching records: $match_count"
 
 line_number=0
 
-while read line || [[ "$line" != "" ]]
+while read -r line || [[ "$line" != "" ]]
 do
     line_number=$((line_number + 1))
 
@@ -414,7 +425,7 @@ if [[ "$update_fk" == "True" && "$new_value" != "NULL" ]]; then
 
     found=False
 
-    while read reference_record || [[ "$reference_record" != "" ]]
+    while read -r reference_record || [[ "$reference_record" != "" ]]
     do
         reference_value=$(get_record_field "$reference_record" "$reference_pos")
 
@@ -446,7 +457,7 @@ do
 
             child_position=0
 
-            while read child_line || [[ "$child_line" != "" ]]
+            while read -r child_line || [[ "$child_line" != "" ]]
             do
                 child_position=$((child_position + 1))
 
@@ -463,7 +474,7 @@ do
 
                         RESTRICT|restrict)
 
-                            while read child_record || [[ "$child_record" != "" ]]
+                            while read -r child_record || [[ "$child_record" != "" ]]
                             do
                                 child_value=$(get_record_field "$child_record" "$child_position")
 
@@ -485,7 +496,7 @@ do
                             child_tmp="$child_table.tmp_$$"
                             child_changed=False
 
-                            while read child_record || [[ "$child_record" != "" ]]
+                            while read -r child_record || [[ "$child_record" != "" ]]
                             do
                                 child_value=$(get_record_field "$child_record" "$child_position")
                                 old_match=$(grep -F -x "$child_value" "$old_values_file")
