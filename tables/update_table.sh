@@ -17,7 +17,7 @@ do
  then 
    read -rp "this table doesn't not exist Reenter the table name or (# to cancel): " table_name
    
- elif [[ is_reserved "$table_name" ]]; then
+ elif is_reserved "$table_name" ; then
           read -rp "Invalid name ReENter the column name " col_name  
  else break
 fi

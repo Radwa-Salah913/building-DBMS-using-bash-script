@@ -36,7 +36,7 @@ do
    elif [[ $flag -eq 1  ]]; then  
 	   echo "This column is already exists."
 	   read -rp "ReEnter the Column name or(# to finish) :" col_name
-  elif [[ is_reserved "$col_name" ]]; then
+  elif is_reserved "$col_name" ; then
           read -rp "this name is reserved ReENter the column name " col_name      
   else break
   fi

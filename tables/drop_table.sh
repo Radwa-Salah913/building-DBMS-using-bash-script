@@ -14,7 +14,7 @@ table_name=${table_name,,}
  elif [[ ! -f "$full_path/$table_name.meta" ]]
  then 
    read -rp "this table is not exists Reenter the table name or (# to cancel): " table_name
- elif [[ is_reserved "$table_name" ]]; then
+ elif is_reserved "$table_name" ; then
       read -rp "Invalid table name ReENter the table name(or # to cancel) " table_name   
  else break
 fi

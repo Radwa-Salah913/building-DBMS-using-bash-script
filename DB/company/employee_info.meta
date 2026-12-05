@@ -1,4 +1,4 @@
 id:number:True:False:False:False::::::False::
 name:string:False:False:False:False:::::Radoda:False::
-department_id:number:False:True:False:True:departments:department_id:cascade:set null::False::
+department_id:number:True:False:False:False::::::False::
 project_num:number:False:True:False:False::::::False::

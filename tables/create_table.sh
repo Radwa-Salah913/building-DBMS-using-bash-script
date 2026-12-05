@@ -32,7 +32,7 @@ do
    then 
 	   echo "This Table already exists."
 	   read -rp "ReEnter the table name (or # to cancel) :" table_name	
-   elif [[ is_reserved "$table_name" ]]; then
+   elif is_reserved "$table_name" ; then
           read -rp "this name is reserved ReENter the table name(or # to cancel) " table_name         
 	     
    else 

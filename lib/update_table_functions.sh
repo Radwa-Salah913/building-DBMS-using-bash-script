@@ -60,7 +60,7 @@ do
   elif [[ $flag -eq 1 ]]; then
    read -rp "this column is already exists Reenter the New column name or (# to cancel): " new_column_name 
 
-  elif [[ is_reserved "$new_column_name" ]]; then
+  elif  is_reserved "$new_column_name" ; then
    read -rp "this name is reserved ReENter the NEW column name (# to cancel):" new_column_name 
           
  else break
@@ -220,7 +220,7 @@ do
       }
     ' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file"
     break;;
-
+ #---------------------------------------------------------------------
   2)
     read -rp "Do you want this column unique values ? press Y for YES or N for NO " ans
     if [[ $ans =~ ^[Yy]$ || $ans =~ ^[Yy][Ee][Ss]$ ]]; then
@@ -246,7 +246,7 @@ do
       }
     ' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file"
     break;;
-
+  #----------------------------------------------------------------------
   3)
     read -rp "Enter the default value (empty to remove it) >" df_value
     if [[ $Dtype == "number" ]]; then
@@ -264,7 +264,7 @@ do
       }
     ' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file"
     break;;
-
+  #-------------------------------------------------------------------------
   4)
     read -rp "this column is a forign key ? press Y for YES or N for NO " fk
     if [[ $fk =~ ^[Yy]$ || $fk =~ ^[Yy][Ee][Ss]$ ]]; then
@@ -354,12 +354,69 @@ do
     ' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file"
     break;;
    #-----------------------------------------------------------------
-  6) 
-     if [[ "$is_pk" == "True" ]]; then
-            echo "Column '$old_column_name' is already part of the primary key."
-            break
-        fi
-        composite_key 
+   6)
+    if [[ "$is_pk" == "True" ]]; then
+      echo "Column '$old_column_name' is already primary key."
+      break
+    fi
+
+    # PK can't have empty values.
+    empty=$(awk -F'|' -v n="$col_num" 'NR>1 && $n=="" {c++} END{print c+0}' "$data")
+    if [[ $empty -gt 0 ]]; then
+      echo "This column has empty values, can't make it primary key."
+      continue
+    fi
+    # ok can't have duplicates values.
+    dup=$(awk -F'|' -v n="$col_num" 'NR>1 && seen[$n]++ {c++} END{print c+0}' "$data")
+    if [[ $dup -gt 0 ]]; then
+          echo "This column has duplicate values, can't make it primary key."
+	 continue
+    fi
+
+    # positions of the old PK columns in the table (empty if there is no PK).
+    pk_cols=$(awk -F: '$3=="True"{print NR}' "$meta_file")
+    if [[ ! -z $pk_cols ]]; then # true if file is empty ---> this mean it will be composite key.
+      
+      # composite key: the combination of old PK columns + this column must be unique.
+      all_cols="$pk_cols $col_num"
+      dup=$(awk -F'|' -v cols="$all_cols" '
+        BEGIN{ n = split(cols, c, " ") }
+        NR>1 {
+          k = ""
+          for (i = 1; i <= n; i++) k = k SUBSEP $(c[i])
+          if (seen[k]++) d++
+        }
+        END{print d+0}' "$data")
+      if [[ $dup -gt 0 ]]; then
+        echo "Some rows are repeated with the composite key, can't make it."
+        continue
+      fi
+    fi
+
+    # the data is valid, now ask the user (composite_key changes th e meta file).
+    meta=""
+    composite_key
+    fn=$?
+    if [[ $fn -eq 0 ]]; then
+      echo "Cancelled"
+      continue
+    fi
+    new_pk="${meta:1}"      # True:False:False (composite) or True:False:True (first PK)
+
+    # write the new PK in the column line, and clear FK and default.
+    awk -v oc="$old_column_name" -v pk="$new_pk" '
+      BEGIN{ FS=":" ; OFS=":" }
+      {
+        if ( $1 == oc ){
+          split(pk, a, ":")
+          $3 = a[1] ; $4 = a[2] ; $5 = a[3]
+          $6 = "False" ; $7 = "" ; $8 = "" ; $9 = "" ; $10 = ""
+          $11 = ""
+        }
+        print
+      }
+    ' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file"
+    break;;
     
     
    #------------------------------------------------------------- 
