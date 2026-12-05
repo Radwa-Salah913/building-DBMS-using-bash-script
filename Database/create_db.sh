@@ -1,10 +1,11 @@
 #!/usr/bin/bash
 
 # take the name of databse from user.
-read -p "Enter the Databse name (or q to cancel) : " db_name
+read -rp "Enter the Databse name (or q to cancel) : " db_name
 
 while true
 do
+   db_name=${db_name,,}
    if [[ $db_name == 'q' ]]
    then 
       echo Cancelled
@@ -16,13 +17,15 @@ do
 	     echo "Invalid_name"
 	     echo "Don't enter empty string"
 	     echo "Enter name start with alpgabatic or digits or underscore"
-	     read -p "ReEnter the Databse name (or q to cancel): " db_name
+	     read -rp "ReEnter the Databse name (or q to cancel): " db_name
    # check if db is existed or not.  
    elif [[ -d ../DB/$db_name ]]
    then 
 	   echo "This Databse already exit."
-	   read -p "ReEnter the Databse name (or q to cancel): " db_name	     
+	   read -rp "ReEnter the Databse name (or q to cancel): " db_name	     
 	     
+ elif is_reserved "$db_name" ; then
+   read -rp "this name is reserved ReEnter the Database Name" db_name	     
    else 
            break
    fi

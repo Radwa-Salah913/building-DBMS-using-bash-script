@@ -1,9 +1,10 @@
 #!/usr/bin/bash
 
-read -p "Enter the Database name or (q to cancel) : " db_name
+read -rp "Enter the Database name or (q to cancel) : " db_name
 
 while true
 do
+   db_name=${db_name,,}
    if [[ $db_name == 'q' ]]
    then 
       echo Cancelled
@@ -13,7 +14,7 @@ do
    if [[ ! -d $DB_DIR/$db_name ]]
    then 
 	   echo "This Databse is not exist."
-	   read -p "ReEnter the Databse name (or q to cancel): " db_name	     
+	   read -rp "ReEnter the Databse name (or q to cancel): " db_name	     
 	     
    else 
            break
@@ -27,7 +28,7 @@ root_path="$DB_DIR"
 db_path=$root_path/$db_name
 
 # make sure from user he want to remove db.
-read -p $'Are you sure You want to delete '"db_name"$' database?\nPress Y if Yes or N for No :> '  rm_flag 
+read -rp $'Are you sure You want to delete '"db_name"$' database?\nPress Y if Yes or N for No :> '  rm_flag 
 
 if [[ $rm_flag =~ ^[Yy]$ || $rm_flag =~ ^[Yy][Ee][Ss]$ ]]
 then  
