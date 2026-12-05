@@ -1,5 +1,11 @@
-
 #!/bin/bash
+
+selected_positions=()
+header=""
+where_column=""
+operator=""
+where_value=""
+choice=""
 
 read -r -p "Enter the table you want to select from: " table_name
 
@@ -72,9 +78,7 @@ if [[ -f "$table_path" ]]; then
 
         fi
 
-        # Find positions of selected columns
-
-        declare -a selected_positions
+        # Find positions (and names) of selected columns
 
         if [[ "$columns" == "*" || "$columns" == "" ]]; then
 
@@ -87,6 +91,12 @@ if [[ -f "$table_path" ]]; then
                 if [[ "$column_name" != "" ]]; then
                     column_count=$((column_count + 1))
                     selected_positions+=("$column_count")
+
+                    if [[ "$header" == "" ]]; then
+                        header="$column_name"
+                    else
+                        header="$header|$column_name"
+                    fi
                 fi
 
             done < "$meta_path"
@@ -117,6 +127,12 @@ if [[ -f "$table_path" ]]; then
                         if [[ "$column_name" == "$requested_column" ]]; then
                             selected_positions+=("$column_count")
                             found=1
+
+                            if [[ "$header" == "" ]]; then
+                                header="$column_name"
+                            else
+                                header="$header|$column_name"
+                            fi
                         fi
 
                     fi
@@ -135,11 +151,25 @@ if [[ -f "$table_path" ]]; then
         # Display matching records
 
         echo "Selected records:"
+        echo "$header"
 
         found_rows=0
+        line_number=0
 
         while read -r line || [[ -n "$line" ]]
         do
+
+            line_number=$((line_number + 1))
+
+            # Skip the header line of the table file
+            if [[ "$line_number" -eq 1 ]]; then
+                continue
+            fi
+
+            # Skip blank lines
+            if [[ "$line" == "" ]]; then
+                continue
+            fi
 
             match=1
 
@@ -147,9 +177,21 @@ if [[ -f "$table_path" ]]; then
 
                 value=$(echo "$line" | cut -d'|' -f"$where_position")
 
-                if [[ "$where_type" == "number" ]]; then
+                if [[ "$value" == "NULL" ]]; then
 
-                    result=$(echo "$value $operator $where_value" | bc -l)
+                    # NULL never matches a comparison
+                    match=0
+
+                elif [[ "$where_type" == "number" ]]; then
+
+                    # In bc, a single = is assignment, so use ==
+                    bc_operator="$operator"
+
+                    if [[ "$operator" == "=" ]]; then
+                        bc_operator="=="
+                    fi
+
+                    result=$(echo "$value $bc_operator $where_value" | bc -l)
 
                     if [[ "$result" != "1" ]]; then
                         match=0
@@ -185,11 +227,18 @@ if [[ -f "$table_path" ]]; then
             if [[ "$match" -eq 1 ]]; then
 
                 selected_record=""
+                first=1
 
                 for position in "${selected_positions[@]}"
                 do
                     value=$(echo "$line" | cut -d'|' -f"$position")
-                    selected_record="$selected_record$value|"
+
+                    if [[ "$first" -eq 1 ]]; then
+                        selected_record="$value"
+                        first=0
+                    else
+                        selected_record="$selected_record|$value"
+                    fi
                 done
 
                 echo "$selected_record"
@@ -216,4 +265,3 @@ else
 fi
 
 return 0
-

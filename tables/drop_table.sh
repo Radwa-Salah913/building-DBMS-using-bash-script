@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 
-full_path="$(cd "$(dirname "$0")" && pwd )"/../DB/$db_name
-read -rp "Enter the table name(# to cancel): " table_name
+full_path="$DB_DIR/$db_name"
+read -r -p "Enter the table name(# to cancel): " table_name
 while true
 do
  if [[ $table_name == "#" ]]
@@ -17,7 +17,7 @@ do
 fi
 
 done
-read -rp "Do you sure you want delete this table permentally? Press Y for yes or N for No :" is_sure
+read -rp "Are you sure you want to delete this table permentally? Press Y for yes or N for No :" is_sure
 if [[ ! ($is_sure =~ ^[Yy]$ || $is_sure =~ ^[Yy][Ee][Ss]$) ]]
 then return
 fi
@@ -41,7 +41,7 @@ awk -v t="$table_name" '
 ' "$meta_file"
 
 if [[ $? -eq 0 ]]; then
-	echo "this table is restrict to delete bec. it connected with another table."
+	echo "this table is restrictd to delete bec. it connected with another table."
 	return
 fi
 done

@@ -1,2 +1,2 @@
 department_id:number:True:False:True:False::::::False::
-department_name:string:False:False:True:False:::::IT:False::
+dept_name:string:False:False:True:False:::::IT:False::

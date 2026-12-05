@@ -1,5 +1,0 @@
-first_name:string:False:False:False:False::True:<=:100
-department_id:number:False:True:False:False:::1:False::
-id:number:False::::False::
-email:string:False::::False::
-salary:number:False::::False::

@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 
-full_path="$(cd "$(dirname "$0")" && pwd )"/../DB/$db_name
+full_path="$DB_DIR/$db_name"
 source "$full_path/../../lib/update_table_functions.sh"
 
 read -p "Enter the table name(# to cancel): " table_name
@@ -14,12 +14,12 @@ do
    read -p "Invalid table name Reenter the table name(# to cancel): " table_name
  elif [[ ! -f "$full_path/$table_name.meta" ]]
  then 
-   read -p "this table is not exists Reenter the table name or (# to cancel): " table_name
+   read -p "this table doesn't not exist Reenter the table name or (# to cancel): " table_name
  else break
 fi
 
 done
-read -p "Do you sure you want update this table permentally? Press Y for yes or N for No :" is_sure
+read -p "Are you sure you want update this table permentally? Press Y for yes or N for No :" is_sure
 if [[ ! ($is_sure =~ ^[Yy]$ || $is_sure =~ ^[Yy][Ee][Ss]$) ]]
 then return
 fi

@@ -10,7 +10,7 @@ do
       exit 0
    fi
    # check if db is existed or not.  
-   if [[ ! -d ../DB/$db_name ]]
+   if [[ ! -d $DB_DIR/$db_name ]]
    then 
 	   echo "This Databse is not exist."
 	   read -p "ReEnter the Databse name (or q to cancel): " db_name	     
@@ -22,8 +22,8 @@ do
 done
 
 # Prepare the full path of DB.
-script_path="$(cd "$( dirname "$0" )" && pwd)"
-root_path="$script_path/../DB"
+
+root_path="$DB_DIR"
 db_path=$root_path/$db_name
 
 # make sure from user he want to remove db.

@@ -2,8 +2,8 @@
 ###############################################################################################
 # functions
 ###################################################################################################
-script_path="$(cd "$( dirname "$0" )" && pwd)"
-root_path="$script_path/../DB/$db_name"
+
+root_path="$DB_DIR/$db_name"
 
 source "$root_path/../../lib/functions.sh"  # call the all functions.
 
@@ -17,8 +17,8 @@ do
       return 0
    fi
    
-   table_meta_file="$root_path/$table_name.meta"
-   table_data_file="$root_path/$table_name"
+   table_meta_file="$DB_DIR/$db_name/$table_name.meta"
+   table_data_file="$DB_DIR/$db_name/$table_name"
    # check for input of user is valid or not   
    if [[ ! $table_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
    then

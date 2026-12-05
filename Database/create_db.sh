@@ -30,8 +30,8 @@ do
 done
 
 # make the path of directory of databases static --> bec. if you want run the script from differrnt paths.
-script_path="$(cd "$( dirname "$0" )" && pwd)"
-root_path="$script_path/../DB"
+
+root_path="$DB_DIR"
 db_path=$root_path/$db_name
 
 mkdir "$db_path"

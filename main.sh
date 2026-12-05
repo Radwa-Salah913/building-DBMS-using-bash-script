@@ -28,7 +28,6 @@ do
         "2" | "list databases")
             source "$PROJECT_DIR/Database/list_db.sh"
             ;;
-
         "3" | "connect to database")
             read -r -p "Enter database name: " input_db
 
