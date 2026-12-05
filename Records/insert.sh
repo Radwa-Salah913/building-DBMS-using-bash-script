@@ -1,4 +1,3 @@
-
 #!/bin/bash
 
 # 1. Table validation
@@ -11,233 +10,194 @@ meta_path="$table_path.meta"
 if [[ -f "$table_path" ]]; then
 
     if [[ -f "$meta_path" ]]; then
+ # 2. Count columns and Primary Keys
 
-        # 2. Count columns and Primary Keys
+column_count=0
+pk_count=0
 
-        column_count=0
-        pk_count=0
+while read -r line || [[ -n "$line" ]]
+ do
+  column_name=$(echo "$line" | cut -d':' -f1)
+  is_PK=$(echo "$line" | cut -d':' -f3)
 
-        while read -r line || [[ -n "$line" ]]
-        do
-            column_name=$(echo "$line" | cut -d':' -f1)
-            is_PK=$(echo "$line" | cut -d':' -f3)
+ if [[ "$column_name" != "" ]]; then
+   column_count=$((column_count + 1))
 
-            if [[ "$column_name" != "" ]]; then
-                column_count=$((column_count + 1))
+if [[ "$is_PK" == "True" ]]; then
+   pk_count=$((pk_count + 1))
+  fi
+ fi
+done < "$meta_path"
 
-                if [[ "$is_PK" == "True" ]]; then
-                    pk_count=$((pk_count + 1))
-                fi
-            fi
-
-        done < "$meta_path"
-
-        if [[ "$column_count" -eq 0 ]]; then
-            echo "Metadata is empty. Define the columns first."
-            return 1
-        fi
-
+if [[ "$column_count" -eq 0 ]]; then
+ echo "Metadata is empty. Define the columns first."
+   return 1
+ fi
         # 3. Display table columns
+ echo "Table: $table_name"
+  echo "Enter values in this column order:"
 
-        echo ""
-        echo "Table: $table_name"
-        echo "Enter values in this column order:"
+display_number=1
+ while [[ "$display_number" -le "$column_count" ]]
+ do
+  metadata_line=$(sed -n "${display_number}p" "$meta_path")
+  column_name=$(echo "$metadata_line" | cut -d':' -f1)
+  data_type=$(echo "$metadata_line" | cut -d':' -f2)
+  is_PK=$(echo "$metadata_line" | cut -d':' -f3)
+  is_nullable=$(echo "$metadata_line" | cut -d':' -f4)
+  is_unique=$(echo "$metadata_line" | cut -d':' -f5)
+  is_FK=$(echo "$metadata_line" | cut -d':' -f6)
 
-        display_number=1
+ echo "$display_number. $column_name ($data_type)"
 
-        while [[ "$display_number" -le "$column_count" ]]
-        do
-            metadata_line=$(sed -n "${display_number}p" "$meta_path")
+if [[ "$is_PK" == "True" ]]; then
+  echo "   Primary Key"
+fi
 
-            column_name=$(echo "$metadata_line" | cut -d':' -f1)
-            data_type=$(echo "$metadata_line" | cut -d':' -f2)
-            is_PK=$(echo "$metadata_line" | cut -d':' -f3)
-            is_nullable=$(echo "$metadata_line" | cut -d':' -f4)
-            is_unique=$(echo "$metadata_line" | cut -d':' -f5)
-            is_FK=$(echo "$metadata_line" | cut -d':' -f6)
+if [[ "$is_FK" == "True" ]]; then
+  echo "   Foreign Key"
+ fi
 
-            echo "$display_number. $column_name ($data_type)"
+ if [[ "$is_unique" == "True" ]]; then
+  echo "   Unique"
+  fi
 
-            if [[ "$is_PK" == "True" ]]; then
-                echo "   Primary Key"
-            fi
-
-            if [[ "$is_FK" == "True" ]]; then
-                echo "   Foreign Key"
-            fi
-
-            if [[ "$is_unique" == "True" ]]; then
-                echo "   Unique"
-            fi
-
-            if [[ "$is_nullable" != "True" ]]; then
-                echo "   NOT NULL"
-            fi
-
-            display_number=$((display_number + 1))
-        done
-
-
-
+if [[ "$is_nullable" != "True" ]]; then
+   echo "   NOT NULL"
+ fi
+ display_number=$((display_number + 1))
+done
         # 4. Enter values
+read -r -p "Enter values separated by | (or q to cancel): " values
 
-        read -r -p "Enter values separated by | (or q to cancel): " values
+ while true
+   do
+   if [[ "$values" == "q" ]]; then
+    echo "Cancelled."
+      return 0
 
-        while true
-        do
-            if [[ "$values" == "q" ]]; then
-                echo "Cancelled."
-                return 0
+   elif [[ "$values" == "" ]]; then
+    echo "Record cannot be empty."
+    read -r -p "Re-enter values (or q to cancel): " values
+   else
+     break
+ fi
+done
+       # 5. Check number of entered values
+while true
+ do
+  value_count=$(echo "$values" | awk -F'|' '{print NF}')
+   if [[ "$value_count" -ne "$column_count" ]]; then
+     echo "Invalid number of values."
+     echo "Expected: $column_count"
+     echo "Entered: $value_count"
+     read -p "Re-enter values (or q to cancel): " values
 
-            elif [[ "$values" == "" ]]; then
-                echo "Record cannot be empty."
-                read -r -p "Re-enter values (or q to cancel): " values
-
-            else
-                break
-            fi
-        done
-
-        # 5. Check number of entered values
-
-        while true
-        do
-            value_count=$(echo "$values" | awk -F'|' '{print NF}')
-
-            if [[ "$value_count" -ne "$column_count" ]]; then
-                echo "Invalid number of values."
-                echo "Expected: $column_count"
-                echo "Entered: $value_count"
-
-                read -p "Re-enter values (or q to cancel): " values
-
-                if [[ "$values" == "q" ]]; then
-                    echo "Cancelled."
-                    return 0
-                fi
-
-            else
-                break
-            fi
-        done
-
+ if [[ "$values" == "q" ]]; then
+   echo "Cancelled."
+   return 0
+ fi
+     else
+       break
+ fi
+ done
         # 6. Validate each column
 
-        column_number=1
-        new_record=""
+column_number=1
+new_record=""
 
-        while [[ "$column_number" -le "$column_count" ]]
-        do
-            metadata_line=$(sed -n "${column_number}p" "$meta_path")
+ while [[ "$column_number" -le "$column_count" ]]
+  do
+     metadata_line=$(sed -n "${column_number}p" "$meta_path")
+     column_name=$(echo "$metadata_line" | cut -d':' -f1)
+     data_type=$(echo "$metadata_line" | cut -d':' -f2)
+     is_PK=$(echo "$metadata_line" | cut -d':' -f3)
+     is_nullable=$(echo "$metadata_line" | cut -d':' -f4)
+     is_unique=$(echo "$metadata_line" | cut -d':' -f5)
+     is_FK=$(echo "$metadata_line" | cut -d':' -f6)
+     reference_table_name=$(echo "$metadata_line" | cut -d':' -f7)
+     reference_column_name=$(echo "$metadata_line" | cut -d':' -f8)
+     has_default_value=$(echo "$metadata_line" | cut -d':' -f11)
+     check=$(echo "$metadata_line" | cut -d':' -f12)
+     operator=$(echo "$metadata_line" | cut -d':' -f13)
+    check_value=$(echo "$metadata_line" | cut -d':' -f14)
 
-            column_name=$(echo "$metadata_line" | cut -d':' -f1)
-            data_type=$(echo "$metadata_line" | cut -d':' -f2)
-            is_PK=$(echo "$metadata_line" | cut -d':' -f3)
-            is_nullable=$(echo "$metadata_line" | cut -d':' -f4)
-            is_unique=$(echo "$metadata_line" | cut -d':' -f5)
-            is_FK=$(echo "$metadata_line" | cut -d':' -f6)
-            reference_table_name=$(echo "$metadata_line" | cut -d':' -f7)
-            reference_column_name=$(echo "$metadata_line" | cut -d':' -f8)
-            has_default_value=$(echo "$metadata_line" | cut -d':' -f11)
-            check=$(echo "$metadata_line" | cut -d':' -f12)
-            operator=$(echo "$metadata_line" | cut -d':' -f13)
-            check_value=$(echo "$metadata_line" | cut -d':' -f14)
-
-            value=$(echo "$values" | cut -d'|' -f"$column_number")
-
+     value=$(echo "$values" | cut -d'|' -f"$column_number")
+     
             # 6.1 Clean entered value
 
-            value=$(echo "$value" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
-
-            if [[ "$value" == \'*\' ]]; then
-                value="${value:1:${#value}-2}"
-
-            elif [[ "$value" == \"*\" ]]; then
-                value="${value:1:${#value}-2}"
-            fi
+  value=$(echo "$value" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+ if [[ "$value" == \'*\' ]]; then
+   value="${value:1:${#value}-2}"
+  elif [[ "$value" == \"*\" ]]; then
+   value="${value:1:${#value}-2}"
+ fi
 
             # 6.2 Apply default value
 
-            if [[ "$value" == "" ]]; then
+if [[ "$value" == "" ]]; then
 
-                if [[ "$has_default_value" != "" ]]; then
-                    value="$has_default_value"
-
-                elif [[ "$is_nullable" == "True" ]]; then
-                    value="NULL"
-
-                else
-                    echo "Error: $column_name cannot be empty."
-                    return 1
-                fi
-            fi
-
+  if [[ "$has_default_value" != "" ]]; then
+     value="$has_default_value"
+   elif [[ "$is_nullable" == "True" ]]; then
+      value="NULL"
+   else
+       echo "Error: $column_name cannot be empty."
+        return 1
+   fi
+ fi
             # 6.3 Check NULL
 
-            if [[ "$value" == "NULL" ]]; then
+if [[ "$value" == "NULL" ]]; then
+ if [[ "$is_PK" == "True" ]]; then
+      echo "Error: Primary key $column_name cannot be NULL."
+         return 1
 
-                if [[ "$is_PK" == "True" ]]; then
-                    echo "Error: Primary key $column_name cannot be NULL."
-                    return 1
-
-                elif [[ "$is_nullable" != "True" ]]; then
-                    echo "Error: $column_name does not allow NULL."
-                    return 1
-                fi
-
-            else
+ elif [[ "$is_nullable" != "True" ]]; then
+       echo "Error: $column_name does not allow NULL."
+            return 1
+     fi
+ else
 
                 # 6.4 Check data type
 
-                if [[ "$data_type" == "number" ]]; then
+ if [[ "$data_type" == "number" ]]; then
 
-                    if [[ ! "$value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
-                        echo "Error: $column_name must be a number."
-                        return 1
-                    fi
+     if [[ ! "$value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+         echo "Error: $column_name must be a number."
+            return 1
+        fi
 
-                elif [[ "$data_type" == "string" ]]; then
-
-                    first_character=$(echo "$value" | cut -c1)
-
-                    if [[ ! "$first_character" =~ ^[a-zA-Z_]$ ]]; then
-                        echo "Error: $column_name must start with a letter or underscore."
-                        return 1
-                    fi
-
-                else
-                    echo "Unknown data type for $column_name."
-                    echo "Supported types: number, string."
-                    return 1
-                fi
-
+ elif [[ "$data_type" == "string" ]]; then
+         first_character=$(echo "$value" | cut -c1)
+   if [[ ! "$first_character" =~ ^[a-zA-Z_]$ ]]; then
+      echo "Error: $column_name must start with a letter or underscore."
+          return 1
+     fi
+ else
+      echo "Unknown data type for $column_name."
+      echo "Supported types: number, string."
+       return 1
+ fi
                 # 6.5 UNIQUE duplicate check
+ if [[ "$is_unique" == "True" && "$is_PK" != "True" ]]; then
+ while read -r record
+    do
+  if [[ "$record" != "" ]]; then
+     old_value=$(echo "$record" | cut -d'|' -f"$column_number")
+  if [[ "$old_value" == "$value" ]]; then
+         echo "Error: Duplicate value in $column_name."
+            return 1
+   fi
 
-                if [[ "$is_unique" == "True" && "$is_PK" != "True" ]]; then
-
-                    while read -r record
-                    do
-                        if [[ "$record" != "" ]]; then
-
-                            old_value=$(echo "$record" | cut -d'|' -f"$column_number")
-
-                            if [[ "$old_value" == "$value" ]]; then
-                                echo "Error: Duplicate value in $column_name."
-                                return 1
-                            fi
-
-                        fi
-
-                    done < "$table_path"
-
-                fi
+   fi
+  done < "$table_path"
+ fi
 
                 # 6.6 Foreign Key check
-
-                if [[ "$is_FK" == "True" && "$value" != "NULL" ]]; then
-
-                    reference_table_path="$DB_DIR/$db_name/$reference_table_name"
-                    reference_meta_path="$reference_table_path.meta"
+ if [[ "$is_FK" == "True" && "$value" != "NULL" ]]; then
+  reference_table_path="$DB_DIR/$db_name/$reference_table_name"
+  reference_meta_path="$reference_table_path.meta"
 
                     if [[ ! -f "$reference_table_path" || ! -f "$reference_meta_path" ]]; then
                         echo "Error: Referenced table does not exist."
@@ -247,8 +207,8 @@ if [[ -f "$table_path" ]]; then
                     reference_column_number=0
                     current_number=1
 
-                    while read -r reference_line || [[ -n "$reference_line" ]]
-                    do
+  while read -r reference_line || [[ -n "$reference_line" ]]
+       do
                         reference_column=$(echo "$reference_line" | cut -d':' -f1)
 
                         if [[ "$reference_column" == "$reference_column_name" ]]; then
@@ -371,22 +331,20 @@ if [[ -f "$table_path" ]]; then
                 pk_column_number=$((pk_column_number + 1))
             done
 
-            new_pk_value=$(echo "$new_record" | cut -d'|' -f"$pk_column_number")
+new_pk_value=$(echo "$new_record" | cut -d'|' -f"$pk_column_number")
 
-            while read -r existing_record
-            do
-                if [[ "$existing_record" != "" ]]; then
+while read -r existing_record
+ do
+     if [[ "$existing_record" != "" ]]; then
 
-                    old_pk_value=$(echo "$existing_record" | cut -d'|' -f"$pk_column_number")
+  old_pk_value=$(echo "$existing_record" | cut -d'|' -f"$pk_column_number")
 
-                    if [[ "$new_pk_value" == "$old_pk_value" ]]; then
-                        echo "Error: Duplicate Primary Key value in $pk_column_name."
-                        return 1
-                    fi
-
-                fi
-
-            done < "$table_path"
+if [[ "$new_pk_value" == "$old_pk_value" ]]; then
+  echo "Error: Duplicate Primary Key value in $pk_column_name."
+return 1
+    fi
+ fi
+ done < "$table_path"
 
         # 7.2 Composite Primary Key
 
