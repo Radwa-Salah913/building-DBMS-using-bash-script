@@ -1,11 +1,19 @@
 #!/usr/bin/bash
 ## functions
 ###########################################################################
+function is_reserved() {
+    for r in "${reserved_words[@]}"; do
+        [[ "$1" == "$r" ]] && return 0
+    done
+    return 1
+}
+#---------------------------------------------------------------
 function check_column_name(){
 
 while true
 do
-   if [[ $col_name == '#' ]]
+   col_name=${col_name,,} # convert the col name into smallcase
+   if [[ "$col_name" == "#" ]]
    then 
       echo Finished
       break
@@ -14,7 +22,7 @@ do
    all_cols_name=$( cut -d : -f 1 $table_meta_file) 
    for i in $all_cols_name
    do
-     if [[ $col_name == $i ]]; then 
+     if [[ "$col_name" == $i ]]; then 
      ((flag=1)) 
      fi
    done
@@ -23,13 +31,13 @@ do
    if [[ ! $col_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
    then
 	     echo "Invalid_name"
-	     echo "Don't enter empty string"
 	     echo "Enter name start with alpgabatic or underscore"
 	     read -rp "ReEnter the Column name or(# to finish) :" col_name
    elif [[ $flag -eq 1  ]]; then  
 	   echo "This column is already exists."
 	   read -rp "ReEnter the Column name or(# to finish) :" col_name
-	      
+  elif [[ is_reserved "$col_name" ]]; then
+          read -rp "this name is reserved ReENter the column name " col_name      
   else break
   fi
 done
@@ -68,6 +76,7 @@ function check_referenec_table(){
 read -rp "Enter the name of table that referenec to or (# to cancel) " table_fk
 while true
 do   
+        table_fk=${table_fk,,}
 	table_path="$DB_DIR/$db_name/$table_fk.meta"
 	if [[ $table_fk == '#' ]] 
 	then
@@ -87,7 +96,7 @@ function check_referenec_column(){
 read -rp "Enter the name of column in the table that referenec to  " col_fk
 while true
 do
-        
+        col_fk=${col_fk,,}
 	table_path="$DB_DIR/$db_name/$table_fk"
 	if [[ $col_fk == '#' ]] 
 	then

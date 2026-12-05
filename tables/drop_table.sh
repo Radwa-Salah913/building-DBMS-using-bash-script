@@ -1,18 +1,21 @@
 #!/usr/bin/bash
 
 full_path="$DB_DIR/$db_name"
-read -r -p "Enter the table name(# to cancel): " table_name
+read -rp "Enter the table name(# to cancel): " table_name
 while true
 do
- if [[ $table_name == "#" ]]
+table_name=${table_name,,}
+ if [[ "$table_name" == "#" ]]
  then 
    echo "Cancelled"; return
- elif [[ ! $table_name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
+ elif [[ ! "$table_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
  then 
    read -rp "Invalid table name Reenter the table name(# to cancel): " table_name
  elif [[ ! -f "$full_path/$table_name.meta" ]]
  then 
    read -rp "this table is not exists Reenter the table name or (# to cancel): " table_name
+ elif [[ is_reserved "$table_name" ]]; then
+      read -rp "Invalid table name ReENter the table name(or # to cancel) " table_name   
  else break
 fi
 
@@ -105,7 +108,7 @@ done
 
 ####################################  delete the table itself
 rm -f "$full_path/$table_name" "$full_path/$table_name.meta"
-echo "Table deleted."
+echo "Done Table deleted :)"
 
 
 
