@@ -1,37 +1,6 @@
 #!/usr/bin/bash
 ## functions
 ###########################################################################
-# ask_choice replaces "select ... in": a bash "select" menu is written to the
-# terminal, so it can't be shown in the GUI. This one only uses echo and read,
-# so it works in both the terminal and the GUI.
-#   usage: ask_choice "prompt" "option 1" "option 2" ...
-#   the number the user chose is left in $REPLY
-function ask_choice(){
-local prompt="$1"
-shift
-local option_count=$#
-local option
-local number
-
-while true
-do
-  number=1
-  for option in "$@"
-  do
-    echo "$number) $option"
-    number=$((number + 1))
-  done
-
-  read -rp "$prompt" REPLY || exit 1
-
-  if [[ "$REPLY" =~ ^[1-9][0-9]*$ && "$REPLY" -le "$option_count" ]]; then
-     return 0
-  fi
-
-  echo "Invalid Option"
-done
-}
-#---------------------------------------------------------------------
 function check_column_name(){
 
 while true
@@ -152,12 +121,15 @@ echo " what should happen when the referenced row is deleted? "
 echo " CASCADE: If a row in the parent table is deleted, all rows that depend on it in this table are deleted automatically."
 echo " SET NULL: If a row in the parent table is deleted, the rows that depend on it stay, but this column is cleared (set to empty)."
 echo " RESTRICT: If rows in this table still depend on a parent row, deleting that parent row is blocked and shows an error."
-ask_choice "Your choice > " "CASCADE" "SET NULL" "RESTRICT"
-case $REPLY in
- 1) delete_op="cascade";;
- 2) delete_op="set null";;
- 3) delete_op="restrict";;
-esac
+select option in "CASCADE" "SET NULL" "RESTRICT"
+ do
+ case $REPLY in
+ 1) delete_op="cascade"; break;;
+ 2) delete_op="set null";  break;;
+ 3) delete_op="restrict"; break;;
+ *) echo "Invalid Option";; 
+ esac
+ done
 meta+=":$delete_op"
 }
 
@@ -168,38 +140,35 @@ echo " what should happen when the referenced row is updated? "
 echo " CASCADE: If a row in the parent table is updated, all rows that depend on it in this table are updated automatically."
 echo " SET NULL: If a row in the parent table is updated, the rows that depend on it stay, but this column is cleared (set to empty)."
 echo " RESTRICT: If rows in this table still depend on a parent row, updating that parent row is blocked and shows an error."
-ask_choice "Your choice > " "CASCADE" "SET NULL" "RESTRICT"
-case $REPLY in
- 1) update_op="cascade";;
- 2) update_op="set null";;
- 3) update_op="restrict";;
-esac
-meta+=":$update_op"
+select option in "CASCADE" "SET NULL" "RESTRICT"
+ do
+ case $REPLY in
+ 1) update_op="cascade"; break;;
+ 2) update_op="set null"; break;;
+ 3) update_op="restrict"; break;;
+ *) echo "Invalid Option" ;;
+ esac
+ done
+ meta+=":$update_op"
 }
 #------------------------------------------------------
-# same rules as insert.sh: numbers may be negative or decimal,
-# strings start with a letter or underscore and can't contain : or |
-number_regex='^-?[0-9]+([.][0-9]+)?$'
-string_regex='^[a-zA-Z_][^:|]*$'
-
 function check_on_default_value(){
+if [[ "$Dtype" == "number" ]]; then
 while true
 do
-  if [[ "$Dtype" == "number" && ! $df_value =~ $number_regex ]]; then
+  if [[ ! $df_value =~ ^[0-9]*$ ]]; then
     read -rp "Invalid Value Please Reenter the correct value. :" df_value
-  elif [[ "$Dtype" == "string" && ! $df_value =~ $string_regex ]]; then
-    read -rp "Invalid Value Please Reenter the correct value. :" df_value
-  else meta+=":$df_value"; break
+  else meta+=":$df_value"; break  
   fi
 done
+else meta+=":$df_value"
+fi
 }
 #--------------------------------------------
 function check_on_value_of_condition(){
 while true
 do 
-  if [[ "$Dtype" == "number" && ! $value =~ $number_regex ]]; then
-     read -rp "Invalid value Please Reenter the correct value :" value 
-  elif [[ "$Dtype" == "string" && ! $value =~ $string_regex ]]; then
+  if [[ ! $value =~ ^[0-9]*$ ]]; then
      read -rp "Invalid value Please Reenter the correct value :" value 
   else meta+=":True:$operator:$value"; break
   fi
@@ -232,11 +201,15 @@ meta="$col_name"
 ######################### Data Type
   Dtype=""
   echo "Select the Datatype from the following list :"
-  ask_choice "Your choice > " "Number" "String"
-  case $REPLY in
-     1)meta+=":number"; Dtype="number";;
-     2)meta+=":string"; Dtype="string";;
-  esac
+  PS3="Your choice >"
+  select Dtype in "Number" "String" 
+  do
+     case $REPLY in
+     1)meta+=":number"; Dtype="number"; break;;
+     2)meta+=":string"; Dtype="string"; break;;
+     *) echo "Invalid Option" ;;
+     esac
+  done
   ################## PK/not-null/unique constrains
   
  read -rp "Do you want to make this column Primary key? press Y for YES or N for NO " pk
@@ -271,8 +244,8 @@ meta="$col_name"
 		 then
 		 delete_options
 		 update_options
+		 else meta+="::"
 		 fi
-		 # when the user cancels, check_referenec_table already added ":False::::"
 	 else 
 	 meta+=":False::::"
 	fi  
@@ -295,25 +268,19 @@ read -rp "Do you want to add a condition want to validate through insert values 
  if [[ $chk =~ ^[Yy]$ || $chk =~ ^[Yy][Ee][Ss]$ ]] # if yes then we will take operator and value to compaire.
  then
    operator=""
-
-   if [[ "$Dtype" == "number" ]]; then
-      ask_choice "Choose an operator > " "=" ">" "<" "!=" ">=" "<="
-      case $REPLY in
-       1)operator="=";;
-       2)operator=">";;
-       3)operator="<";;
-       4)operator="!=";;
-       5)operator=">=";;
-       6)operator="<=";;
-      esac
-   else
-      # insert.sh only supports = and != for string columns
-      ask_choice "Choose an operator > " "=" "!="
-      case $REPLY in
-       1)operator="=";;
-       2)operator="!=";;
-      esac
-   fi
+   PS3="Choose an operator >"
+   select option in "=" ">" "<" "!=" ">=" "<="
+   do
+   case $REPLY in
+    1)operator="="; break;;
+    2)operator=">"; break;;
+    3)operator="<"; break;;
+    4)operator="!="; break;;
+    5)operator=">="; break;;
+    6)operator="<="; break;;
+    *) echo "Invalid Oprtion" ;;
+    esac
+   done
 
    read -rp "enter the value : " value 
    check_on_value_of_condition
@@ -325,13 +292,7 @@ else
 #append to file 
 echo "$meta" >> "$table_meta_file"
 
-# The first line of the data file is the header (column names joined by |).
-# A new table has an empty data file, so build the header from the meta file;
-# a table that already has a header just gets the new column appended to it.
 local data_file="$root_path/$table_name"
-if [[ ! -s "$data_file" ]]; then
-  cut -d : -f 1 "$table_meta_file" | paste -sd '|' - > "$data_file"
-else
 awk  -v col="$col_name" '
 BEGIN{ FS="|" ; OFS="|" }
 {
@@ -340,7 +301,37 @@ else { print $0, "" }
   
 }
 ' "$data_file" > "$data_file.tmp" && mv "$data_file.tmp" "$data_file"
-fi
 
 done
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

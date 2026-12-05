@@ -1,43 +1,5 @@
+
 #!/bin/bash
-
-# Compare one record value with one condition value.
-# Numbers are compared as numbers (5 = 5.0); anything else (text, NULL)
-# only supports = and != as plain text, and never matches > < >= <=.
-value_matches()
-{
-    local left="$1"
-    local operator="$2"
-    local right="$3"
-    local bc_operator
-    local result
-
-    if [[ "$left" =~ ^-?[0-9]+([.][0-9]+)?$ &&
-          "$right" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
-
-        bc_operator="$operator"
-
-        if [[ "$operator" == "=" ]]; then
-            bc_operator="=="
-        fi
-
-        result=$(echo "$left $bc_operator $right" | bc -l)
-
-        [[ "$result" == "1" ]]
-        return
-    fi
-
-    case "$operator" in
-        "=")
-            [[ "$left" == "$right" ]]
-            ;;
-        "!=")
-            [[ "$left" != "$right" ]]
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
 
 read -r -p "Enter the table you want to delete from: " table_name
 
@@ -133,18 +95,8 @@ done
 > "$temp_path"
 > "$matched_path"
 
-line_number=0
-
 while read -r line || [[ -n "$line" ]]
 do
-    line_number=$((line_number + 1))
-
-    # The header line and blank lines are always kept, never matched
-    if [[ "$line_number" -eq 1 || "$line" == "" ]]; then
-        echo "$line" >> "$temp_path"
-        continue
-    fi
-
     record_matches="True"
 
     while read -r condition_position
@@ -154,7 +106,29 @@ do
 
         record_value=$(echo "$line" | cut -d'|' -f$((condition_position + 1)))
 
-        if ! value_matches "$record_value" "$condition_operator" "$condition_value"; then
+        condition_matches="False"
+
+        case "$condition_operator" in
+            "=")
+                if [[ "$record_value" == "$condition_value" ]]; then
+                    condition_matches="True"
+                fi
+                ;;
+            "!=")
+                if [[ "$record_value" != "$condition_value" ]]; then
+                    condition_matches="True"
+                fi
+                ;;
+            ">"|"<"|">="|"<=")
+                result=$(echo "$record_value $condition_operator $condition_value" | bc -l)
+
+                if [[ "$result" == "1" ]]; then
+                    condition_matches="True"
+                fi
+                ;;
+        esac
+
+        if [[ "$condition_matches" == "False" ]]; then
             record_matches="False"
             break
         fi
@@ -169,7 +143,7 @@ do
 
 done < "$table_path"
 
-matched_count=$(grep -c '' "$matched_path")
+matched_count=$(wc -l < "$matched_path")
 
 if [[ "$matched_count" -eq 0 ]]; then
     echo "No records matched the conditions."
@@ -258,23 +232,9 @@ do
 
                     if [[ "$action" == "restrict" ]]; then
 
-                        child_line_number=0
-
                         while read -r child_line || [[ -n "$child_line" ]]
                         do
-                            child_line_number=$((child_line_number + 1))
-
-                            # Skip the header line and blank lines
-                            if [[ "$child_line_number" -eq 1 || "$child_line" == "" ]]; then
-                                continue
-                            fi
-
                             child_value=$(echo "$child_line" | cut -d'|' -f$((child_column_position + 1)))
-
-                            # An empty FK does not reference anything
-                            if [[ "$child_value" == "" || "$child_value" == "NULL" ]]; then
-                                continue
-                            fi
 
                             while read -r parent_line || [[ -n "$parent_line" ]]
                             do
@@ -351,41 +311,26 @@ do
                         return 1
                     fi
 
-                    child_column_count=$(grep -c '' "$child_meta_path")
+                    child_column_count=$(wc -l < "$child_meta_path")
                     child_temp_path="$child_table_path.tmp.$$"
 
                     > "$child_temp_path"
 
-                    child_line_number=0
-
                     while read -r child_line || [[ -n "$child_line" ]]
                     do
-                        child_line_number=$((child_line_number + 1))
-
-                        # Keep the header line and blank lines as they are
-                        if [[ "$child_line_number" -eq 1 || "$child_line" == "" ]]; then
-                            echo "$child_line" >> "$child_temp_path"
-                            continue
-                        fi
-
                         child_value=$(echo "$child_line" | cut -d'|' -f$((child_column_position + 1)))
                         child_matches="False"
 
-                        # An empty FK does not reference anything
-                        if [[ "$child_value" != "" && "$child_value" != "NULL" ]]; then
+                        while read -r parent_line || [[ -n "$parent_line" ]]
+                        do
+                            parent_value=$(echo "$parent_line" | cut -d'|' -f$((parent_column_position + 1)))
 
-                            while read -r parent_line || [[ -n "$parent_line" ]]
-                            do
-                                parent_value=$(echo "$parent_line" | cut -d'|' -f$((parent_column_position + 1)))
+                            if [[ "$child_value" == "$parent_value" ]]; then
+                                child_matches="True"
+                                break
+                            fi
 
-                                if [[ "$child_value" == "$parent_value" ]]; then
-                                    child_matches="True"
-                                    break
-                                fi
-
-                            done < "$matched_path"
-
-                        fi
+                        done < "$matched_path"
 
                         if [[ "$action" == "cascade" ]]; then
 
@@ -448,3 +393,4 @@ echo "Records deleted successfully."
 rm -f "$conditions_path" "$matched_path"
 
 return 0
+

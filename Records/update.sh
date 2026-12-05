@@ -620,7 +620,7 @@ do
 
                             ;;
 
-                        CASCADE|cascade|"SET NULL"|"set null"|SET_NULL|set_null)
+                        CASCADE|cascade|SET_NULL|set_null)
 
                             if [[ "$phase" == "apply" ]]; then
 
