@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# 1. Table validation
+
 
 read -r -p "Enter the table you want to insert values in: " table_name
 
@@ -10,7 +10,7 @@ meta_path="$table_path.meta"
 if [[ -f "$table_path" ]]; then
 
     if [[ -f "$meta_path" ]]; then
- # 2. Count columns and Primary Keys
+
 
 column_count=0
 pk_count=0
@@ -33,7 +33,7 @@ if [[ "$column_count" -eq 0 ]]; then
  echo "Metadata is empty. Define the columns first."
    return 1
  fi
-        # 3. Display table columns
+
  echo "Table: $table_name"
   echo "Enter values in this column order:"
 
@@ -67,7 +67,7 @@ if [[ "$is_nullable" != "True" ]]; then
  fi
  display_number=$((display_number + 1))
 done
-        # 4. Enter values
+
 read -r -p "Enter values separated by | (or q to cancel): " values
 
  while true
@@ -83,7 +83,7 @@ read -r -p "Enter values separated by | (or q to cancel): " values
      break
  fi
 done
-       # 5. Check number of entered values
+
 while true
  do
   value_count=$(echo "$values" | awk -F'|' '{print NF}')
@@ -101,7 +101,7 @@ while true
        break
  fi
  done
-        # 6. Validate each column
+
 
 column_number=1
 new_record=""
@@ -124,7 +124,7 @@ new_record=""
 
      value=$(echo "$values" | cut -d'|' -f"$column_number")
      
-            # 6.1 Clean entered value
+
 
   value=$(echo "$value" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
  if [[ "$value" == \'*\' ]]; then
@@ -133,7 +133,7 @@ new_record=""
    value="${value:1:${#value}-2}"
  fi
 
-            # 6.2 Apply default value
+
 
 if [[ "$value" == "" ]]; then
 
@@ -146,7 +146,7 @@ if [[ "$value" == "" ]]; then
         return 1
    fi
  fi
-            # 6.3 Check NULL
+
 
 if [[ "$value" == "NULL" ]]; then
  if [[ "$is_PK" == "True" ]]; then
@@ -159,7 +159,7 @@ if [[ "$value" == "NULL" ]]; then
      fi
  else
 
-                # 6.4 Check data type
+
 
  if [[ "$data_type" == "number" ]]; then
 
@@ -179,7 +179,7 @@ if [[ "$value" == "NULL" ]]; then
       echo "Supported types: number, string."
        return 1
  fi
-                # 6.5 UNIQUE duplicate check
+
  if [[ "$is_unique" == "True" && "$is_PK" != "True" ]]; then
  while read -r record
     do
@@ -194,7 +194,7 @@ if [[ "$value" == "NULL" ]]; then
   done < "$table_path"
  fi
 
-# 6.6 Foreign Key check
+
  if [[ "$is_FK" == "True" && "$value" != "NULL" ]]; then
   reference_table_path="$DB_DIR/$db_name/$reference_table_name"
   reference_meta_path="$reference_table_path.meta"
@@ -238,7 +238,7 @@ reference_value=$(echo "$reference_record" | cut -d'|' -f"$reference_column_numb
       fi
    fi
 
- # 6.7 CHECK constraint
+
 
     if [[ "$check" == "True" ]]; then
       if [[ "$data_type" == "number" ]]; then
@@ -283,7 +283,7 @@ reference_value=$(echo "$reference_record" | cut -d'|' -f"$reference_column_numb
   fi
   fi
 
-            # 6.8 Build record
+
 
             if [[ "$column_number" -eq 1 ]]; then
                 new_record="$value"
@@ -295,9 +295,9 @@ reference_value=$(echo "$reference_record" | cut -d'|' -f"$reference_column_numb
 
         done
 
-        # 7. Primary Key validation
 
-        # 7.1 Single-column Primary Key
+
+
 
         if [[ "$pk_count" -eq 1 ]]; then
 
@@ -331,7 +331,7 @@ return 1
  fi
  done < "$table_path"
 
-        # 7.2 Composite Primary Key
+
 
         elif [[ "$pk_count" -gt 1 ]]; then
 
@@ -364,7 +364,7 @@ done
    fi
  done < "$table_path"
 fi
- # 8. Insert record
+
   echo "$new_record" >> "$table_path"
    echo "Record inserted successfully."
     else

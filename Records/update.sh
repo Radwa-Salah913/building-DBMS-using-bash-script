@@ -1,12 +1,5 @@
 #!/bin/bash
 
-# This script is sourced by the menu, so it uses "return" and relies on
-# $DB_DIR and $db_name coming from the caller.
-
-# --------------------------------------------------
-# Helper functions
-# --------------------------------------------------
-
 cleanup()
 {
     rm -f "$matched_file" "$old_values_file"
@@ -26,28 +19,27 @@ get_column_position()
     local line
     local column_name
 
-    while read -r line || [[ -n "$line" ]]
-    do
-        position=$((position + 1))
-        column_name=$(echo "$line" | cut -d':' -f1)
+while read -r line || [[ -n "$line" ]] 
+do
+ position=$((position + 1))
+ column_name=$(echo "$line" | cut -d':' -f1)
+ if [[ "$column_name" == "$2" ]]; then
+  echo "$position"
+  return 0
+   fi
+ done < "$1"
 
-        if [[ "$column_name" == "$2" ]]; then
-            echo "$position"
-            return 0
-        fi
-    done < "$1"
-
-    return 1
+return 1
 }
 
 get_meta_field()
 {
-    echo "$1" | cut -d':' -f"$2"
+ echo "$1" | cut -d':' -f"$2"
 }
 
 get_record_field()
 {
-    echo "$1" | cut -d'|' -f"$2"
+echo "$1" | cut -d'|' -f"$2"
 }
 
 compare_values()
@@ -59,62 +51,45 @@ compare_values()
     local bc_operator
     local result
 
-    # NULL never matches a comparison
-    if [[ "$left" == "NULL" || "$left" == "" ]]; then
-        return 1
-    fi
 
-    if [[ "$dtype" == "number" ]]; then
-
-        # Both sides must be real numbers, otherwise fail
-        if [[ ! "$left" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
-            return 1
-        fi
-
-        if [[ ! "$right" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
-            return 1
-        fi
-
-        # In bc, a single = is assignment, so use ==
-        bc_operator="$operator"
-
-        if [[ "$operator" == "=" ]]; then
-            bc_operator="=="
-        fi
-
-        result=$(echo "$left $bc_operator $right" | bc -l)
-
-        if [[ "$result" == "1" ]]; then
-            return 0
-        else
-            return 1
-        fi
-
-    else
-
-        case "$operator" in
-            "=")
-                [[ "$left" == "$right" ]]
+if [[ "$left" == "NULL" || "$left" == "" ]]; then
+  return 1
+ fi
+ if [[ "$dtype" == "number" ]]; then
+ if [[ ! "$left" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+  return 1
+   fi
+if [[ ! "$right" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+    return 1
+   fi
+bc_operator="$operator"
+if [[ "$operator" == "=" ]]; then
+  bc_operator="=="
+  fi
+ result=$(echo "$left $bc_operator $right" | bc -l)
+ if [[ "$result" == "1" ]]; then
+  return 0
+else
+  return 1
+ fi
+else
+   case "$operator" in
+  "=") [[ "$left" == "$right" ]]
                 ;;
-            "!=")
-                [[ "$left" != "$right" ]]
+  "!=") [[ "$left" != "$right" ]]
                 ;;
-            ">")
-                [[ "$left" > "$right" ]]
+  ">")  [[ "$left" > "$right" ]]
                 ;;
-            "<")
-                [[ "$left" < "$right" ]]
+ "<")  [[ "$left" < "$right" ]]
                 ;;
-            ">=")
-                [[ "$left" > "$right" || "$left" == "$right" ]]
+ ">=")  [[ "$left" > "$right" || "$left" == "$right" ]]
                 ;;
-            "<=")
-                [[ "$left" < "$right" || "$left" == "$right" ]]
+ "<=")  [[ "$left" < "$right" || "$left" == "$right" ]]
                 ;;
             *)
                 return 1
                 ;;
-        esac
+  esac
 
     fi
 }
@@ -197,18 +172,10 @@ record_matches()
     return 0
 }
 
-# --------------------------------------------------
-# Reset variables (the script is sourced, so old values would survive)
-# --------------------------------------------------
-
 where_positions=()
 where_types=()
 where_operators=()
 where_values=()
-
-# --------------------------------------------------
-# Get table
-# --------------------------------------------------
 
 read -r -p "Enter the table you want to update: " table_name
 
@@ -225,9 +192,6 @@ if [[ ! -f "$table_path" || ! -f "$meta_path" ]]; then
     return 1
 fi
 
-# --------------------------------------------------
-# Get column to update
-# --------------------------------------------------
 
 read -r -p "Enter the column you want to update: " update_column
 
@@ -253,7 +217,6 @@ update_check_value=$(get_meta_field "$update_meta" 14)
 
 read -r -p "Enter the new value: " new_value
 
-# An empty value is stored as NULL, like in insert
 if [[ "$new_value" == "" ]]; then
     new_value="NULL"
 fi
@@ -269,9 +232,6 @@ if ! validate_value "$new_value" "$update_type" "$update_nullable" \
     return 1
 fi
 
-# --------------------------------------------------
-# Prepare temporary files
-# --------------------------------------------------
 
 matched_file="$DB_DIR/$db_name/.matched_$$"
 old_values_file="$DB_DIR/$db_name/.old_values_$$"
@@ -281,10 +241,6 @@ child_tmp="$DB_DIR/$db_name/.child_tmp_$$"
 : > "$matched_file"
 : > "$old_values_file"
 : > "$parent_tmp"
-
-# --------------------------------------------------
-# Get WHERE conditions
-# --------------------------------------------------
 
 read -r -p "How many WHERE conditions do you want? " condition_count
 
@@ -361,9 +317,6 @@ do
     counter=$((counter + 1))
 done
 
-# --------------------------------------------------
-# Find matching records
-# --------------------------------------------------
 
 line_number=0
 match_count=0
@@ -372,7 +325,7 @@ while read -r line || [[ -n "$line" ]]
 do
     line_number=$((line_number + 1))
 
-    # Skip the header line and blank lines
+
     if [[ "$line_number" -eq 1 ]]; then
         continue
     fi
@@ -406,11 +359,6 @@ fi
 
 echo "Matching records: $match_count"
 
-# --------------------------------------------------
-# Build updated parent table
-# --------------------------------------------------
-
-# Count the lines of the meta file once (works without a final newline)
 meta_column_count=$(grep -c '' "$meta_path")
 
 line_number=0
@@ -419,7 +367,6 @@ while read -r line || [[ -n "$line" ]]
 do
     line_number=$((line_number + 1))
 
-    # Keep the header line and blank lines as they are
     if [[ "$line_number" -eq 1 || "$line" == "" ]]; then
         echo "$line" >> "$parent_tmp"
         continue
@@ -457,9 +404,7 @@ do
 
 done < "$table_path"
 
-# --------------------------------------------------
-# Check UNIQUE constraint (single column)
-# --------------------------------------------------
+
 
 if [[ "$update_unique" == "True" ]]; then
 
@@ -473,9 +418,7 @@ if [[ "$update_unique" == "True" ]]; then
 
 fi
 
-# --------------------------------------------------
-# Check PRIMARY KEY constraint (the whole key, not one column)
-# --------------------------------------------------
+
 
 if [[ "$update_pk" == "True" ]]; then
 
@@ -505,9 +448,6 @@ if [[ "$update_pk" == "True" ]]; then
 
 fi
 
-# --------------------------------------------------
-# Check foreign key when updating an FK column
-# --------------------------------------------------
 
 if [[ "$update_fk" == "True" && "$new_value" != "NULL" ]]; then
 
@@ -553,12 +493,7 @@ if [[ "$update_fk" == "True" && "$new_value" != "NULL" ]]; then
 
 fi
 
-# --------------------------------------------------
-# Apply ON UPDATE actions in child tables
-# Two passes: "check" (RESTRICT only, changes nothing)
-#             "apply" (CASCADE / SET_NULL, changes the child tables)
-# so a RESTRICT in a later table can't leave earlier tables half-updated.
-# --------------------------------------------------
+
 
 for phase in check apply
 do
@@ -569,140 +504,107 @@ do
 
         child_table=$(echo "$child_meta" | sed 's/\.meta$//')
 
-        if [[ "$child_table" != "$table_path" ]]; then
+ if [[ "$child_table" != "$table_path" ]]; then
+ child_position=0
+ child_column_count=$(grep -c '' "$child_meta")
+  while read -r child_line || [[ -n "$child_line" ]]
+   do
+   child_position=$((child_position + 1))
+  child_fk=$(get_meta_field "$child_line" 6)
+   child_ref_table=$(get_meta_field "$child_line" 7)
+    child_ref_column=$(get_meta_field "$child_line" 8)
+     child_action=$(get_meta_field "$child_line" 10)
 
-            child_position=0
-            child_column_count=$(grep -c '' "$child_meta")
+    if [[ "$child_fk" == "True" &&
+        "$child_ref_table" == "$table_name" &&
+        "$child_ref_column" == "$update_column" ]]; then
 
-            while read -r child_line || [[ -n "$child_line" ]]
-            do
-                child_position=$((child_position + 1))
+ case "$child_action" in ""|RESTRICT|restrict)
+   if [[ "$phase" == "check" ]]; then
+   child_line_number=0
 
-                child_fk=$(get_meta_field "$child_line" 6)
-                child_ref_table=$(get_meta_field "$child_line" 7)
-                child_ref_column=$(get_meta_field "$child_line" 8)
-                child_action=$(get_meta_field "$child_line" 10)
+     while read -r child_record || [[ -n "$child_record" ]]
+      do
+      child_line_number=$((child_line_number + 1))
+  if [[ "$child_line_number" -eq 1 || "$child_record" == "" ]]; then
+    continue
+    fi
 
-                if [[ "$child_fk" == "True" &&
-                      "$child_ref_table" == "$table_name" &&
-                      "$child_ref_column" == "$update_column" ]]; then
+  child_value=$(get_record_field "$child_record" "$child_position")
 
-                    case "$child_action" in
+       if [[ "$child_value" != "" && "$child_value" != "NULL" ]]; then
+       old_match=$(grep -F -x "$child_value" "$old_values_file")
 
-                        ""|RESTRICT|restrict)
+  if [[ "$old_match" != "" ]]; then
+   fail "ON UPDATE RESTRICT: child records reference the old value."
+  return 1
+      fi
+     fi
+  done < "$child_table"
+  fi
+;;
+ CASCADE|cascade|SET_NULL|set_null)
 
-                            if [[ "$phase" == "check" ]]; then
+ if [[ "$phase" == "apply" ]]; then
+ : > "$child_tmp"
+   child_changed=False
+    child_line_number=0
+  while read -r child_record || [[ -n "$child_record" ]]
+  do
+   child_line_number=$((child_line_number + 1))
+    if [[ "$child_line_number" -eq 1 || "$child_record" == "" ]]; then
+    echo "$child_record" >> "$child_tmp"
+   continue
+     fi
+ child_value=$(get_record_field "$child_record" "$child_position")
+   old_match=""
+  if [[ "$child_value" != "" && "$child_value" != "NULL" ]]; then
+     old_match=$(grep -F -x "$child_value" "$old_values_file")
+    fi
+  if [[ "$old_match" != "" ]]; then
+   new_record=""
+   column_number=1
+      while [[ "$column_number" -le "$child_column_count" ]]
+       do
+   if [[ "$column_number" -eq "$child_position" ]]; then
 
-                                child_line_number=0
+  if [[ "$child_action" == "CASCADE" ||  "$child_action" == "cascade" ]]; then
+    value="$new_value"
+   else
+  value="NULL"
+      fi
+  else
+    value=$(get_record_field "$child_record" "$column_number")
+  fi
+    if [[ "$column_number" -eq 1 ]]; then
+   new_record="$value"
+         else
+         new_record="$new_record|$value"
+    fi
+   column_number=$((column_number + 1))
+        done
 
-                                while read -r child_record || [[ -n "$child_record" ]]
-                                do
-                                    child_line_number=$((child_line_number + 1))
+echo "$new_record" >> "$child_tmp"
+   child_changed=True
 
-                                    if [[ "$child_line_number" -eq 1 || "$child_record" == "" ]]; then
-                                        continue
-                                    fi
-
-                                    child_value=$(get_record_field "$child_record" "$child_position")
-
-                                    if [[ "$child_value" != "" && "$child_value" != "NULL" ]]; then
-                                        old_match=$(grep -F -x "$child_value" "$old_values_file")
-
-                                        if [[ "$old_match" != "" ]]; then
-                                            fail "ON UPDATE RESTRICT: child records reference the old value."
-                                            return 1
-                                        fi
-                                    fi
-
-                                done < "$child_table"
-
-                            fi
-
+      else
+  echo "$child_record" >> "$child_tmp"
+      fi
+ done < "$child_table"
+ if [[ "$child_changed" == "True" ]]; then
+   mv "$child_tmp" "$child_table"
+    else
+ rm -f "$child_tmp"
+    fi
+    fi
+  ;;
+      *)
+       fail "Unknown ON UPDATE action."
+     return 1
                             ;;
-
-                        CASCADE|cascade|SET_NULL|set_null)
-
-                            if [[ "$phase" == "apply" ]]; then
-
-                                : > "$child_tmp"
-                                child_changed=False
-                                child_line_number=0
-
-                                while read -r child_record || [[ -n "$child_record" ]]
-                                do
-                                    child_line_number=$((child_line_number + 1))
-
-                                    # Keep the header line and blank lines as they are
-                                    if [[ "$child_line_number" -eq 1 || "$child_record" == "" ]]; then
-                                        echo "$child_record" >> "$child_tmp"
-                                        continue
-                                    fi
-
-                                    child_value=$(get_record_field "$child_record" "$child_position")
-                                    old_match=""
-
-                                    if [[ "$child_value" != "" && "$child_value" != "NULL" ]]; then
-                                        old_match=$(grep -F -x "$child_value" "$old_values_file")
-                                    fi
-
-                                    if [[ "$old_match" != "" ]]; then
-
-                                        new_record=""
-                                        column_number=1
-
-                                        while [[ "$column_number" -le "$child_column_count" ]]
-                                        do
-                                            if [[ "$column_number" -eq "$child_position" ]]; then
-
-                                                if [[ "$child_action" == "CASCADE" ||
-                                                      "$child_action" == "cascade" ]]; then
-                                                    value="$new_value"
-                                                else
-                                                    value="NULL"
-                                                fi
-
-                                            else
-                                                value=$(get_record_field "$child_record" "$column_number")
-                                            fi
-
-                                            if [[ "$column_number" -eq 1 ]]; then
-                                                new_record="$value"
-                                            else
-                                                new_record="$new_record|$value"
-                                            fi
-
-                                            column_number=$((column_number + 1))
-                                        done
-
-                                        echo "$new_record" >> "$child_tmp"
-                                        child_changed=True
-
-                                    else
-                                        echo "$child_record" >> "$child_tmp"
-                                    fi
-
-                                done < "$child_table"
-
-                                if [[ "$child_changed" == "True" ]]; then
-                                    mv "$child_tmp" "$child_table"
-                                else
-                                    rm -f "$child_tmp"
-                                fi
-
-                            fi
-
-                            ;;
-
-                        *)
-                            fail "Unknown ON UPDATE action."
-                            return 1
-                            ;;
-
-                    esac
-
-                fi
-
-            done < "$child_meta"
+    esac
+  fi
+ done < "$child_meta"
 
         fi
     fi
@@ -710,9 +612,6 @@ done
 
 done
 
-# --------------------------------------------------
-# Save parent table
-# --------------------------------------------------
 
 mv "$parent_tmp" "$table_path" || {
     fail "Could not update parent table."
