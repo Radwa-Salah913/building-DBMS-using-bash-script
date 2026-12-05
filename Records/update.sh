@@ -1,8 +1,5 @@
 
-#!/usr/bin/bash
-
-PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-DB_DIR="$PROJECT_DIR/DB"
+#!/bin/bash
 
 # --------------------------------------------------
 # Helper functions
@@ -11,29 +8,32 @@ DB_DIR="$PROJECT_DIR/DB"
 cleanup()
 {
     rm -f "$conditions_file" "$matched_file" "$old_values_file"
-    rm -f "$parent_tmp" "$manifest_file"
-
-    if [[ -n "$child_tmp" ]]; then
-        rm -f "$child_tmp"
-    fi
-
-    if [[ -n "$next_tmp" ]]; then
-        rm -f "$next_tmp"
-    fi
+    rm -f "$parent_tmp" "$child_tmp"
 }
 
 fail()
 {
     echo "Error: $1"
     cleanup
-    exit 1
+    return 1
 }
 
 get_column_position()
 {
-    awk -F: -v name="$2" '
-        $1 == name { print NR; exit }
-    ' "$1"
+    position=0
+
+    while read line || [[ "$line" != "" ]]
+    do
+        position=$((position + 1))
+        column_name=$(echo "$line" | cut -d':' -f1)
+
+        if [[ "$column_name" == "$2" ]]; then
+            echo "$position"
+            return 0
+        fi
+    done < "$1"
+
+    return 1
 }
 
 get_meta_field()
@@ -46,250 +46,111 @@ get_record_field()
     echo "$1" | cut -d'|' -f"$2"
 }
 
-# Compare two values.
 compare_values()
 {
-    local left="$1"
-    local operator="$2"
-    local right="$3"
-    local dtype="$4"
+    left="$1"
+    operator="$2"
+    right="$3"
+    dtype="$4"
 
     if [[ "$dtype" == "number" ]]; then
-        awk -v a="$left" -v b="$right" -v op="$operator" '
-        BEGIN {
-            if (op == "=")  result = (a == b)
-            if (op == "!=") result = (a != b)
-            if (op == ">")  result = (a > b)
-            if (op == "<")  result = (a < b)
-            if (op == ">=") result = (a >= b)
-            if (op == "<=") result = (a <= b)
 
-            exit !result
-        }'
+        result=$(echo "$left $operator $right" | bc -l)
+
+        if [[ "$result" == "1" ]]; then
+            return 0
+        else
+            return 1
+        fi
+
     else
+
         case "$operator" in
-            "=")  [[ "$left" == "$right" ]] ;;
-            "!=") [[ "$left" != "$right" ]] ;;
-            ">")  [[ "$left" > "$right" ]] ;;
-            "<")  [[ "$left" < "$right" ]] ;;
-            ">=") [[ "$left" > "$right" || "$left" == "$right" ]] ;;
-            "<=") [[ "$left" < "$right" || "$left" == "$right" ]] ;;
-            *) return 1 ;;
+            "=")
+                [[ "$left" == "$right" ]]
+                ;;
+            "!=")
+                [[ "$left" != "$right" ]]
+                ;;
+            ">")
+                [[ "$left" > "$right" ]]
+                ;;
+            "<")
+                [[ "$left" < "$right" ]]
+                ;;
+            ">=")
+                [[ "$left" > "$right" || "$left" == "$right" ]]
+                ;;
+            "<=")
+                [[ "$left" < "$right" || "$left" == "$right" ]]
+                ;;
+            *)
+                return 1
+                ;;
         esac
+
     fi
 }
 
-# Validate a value against datatype, nullability and CHECK.
 validate_value()
 {
-    local value="$1"
-    local dtype="$2"
-    local nullable="$3"
-    local has_check="$4"
-    local check_operator="$5"
-    local check_value="$6"
+    value="$1"
+    dtype="$2"
+    nullable="$3"
+    has_check="$4"
+    check_operator="$5"
+    check_value="$6"
 
-    if [[ "$value" == "" ]]; then
+    if [[ "$value" == "NULL" || "$value" == "" ]]; then
+
         if [[ "$nullable" == "True" ]]; then
             return 0
         else
             return 1
         fi
+
     fi
 
     if [[ "$dtype" == "number" ]]; then
+
         if [[ ! "$value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
             return 1
         fi
-    elif [[ "$dtype" != "string" ]]; then
+
+    elif [[ "$dtype" == "string" ]]; then
+
+        first_character=$(echo "$value" | cut -c1)
+
+        if [[ ! "$first_character" =~ ^[a-zA-Z_]$ ]]; then
+            return 1
+        fi
+
+    else
         return 1
     fi
 
     if [[ "$has_check" == "True" ]]; then
+
         if ! compare_values "$value" "$check_operator" "$check_value" "$dtype"; then
             return 1
         fi
+
     fi
 
     return 0
 }
 
-# Find whether a value exists in a referenced column.
-value_exists()
-{
-    local value="$1"
-    local ref_table="$2"
-    local ref_column="$3"
-    local ref_meta="$DB_DIR/$db_name/$ref_table.meta"
-    local ref_data="$DB_DIR/$db_name/$ref_table"
-    local ref_pos
-    local line
-    local field
-
-    [[ -f "$ref_meta" && -f "$ref_data" ]] || return 1
-
-    ref_pos=$(get_column_position "$ref_meta" "$ref_column")
-
-    [[ -n "$ref_pos" ]] || return 1
-
-    while read line || [[ -n "$line" ]]
-    do
-        field=$(get_record_field "$line" "$ref_pos")
-
-        if [[ "$field" == "$value" ]]; then
-            return 0
-        fi
-    done < "$ref_data"
-
-    return 1
-}
-
-# Validate all column constraints in a table.
-validate_table()
-{
-    local table_name="$1"
-    local meta_file="$2"
-    local data_file="$3"
-
-    local meta_line
-    local position=0
-    local column_name
-    local dtype
-    local pk
-    local nullable
-    local unique
-    local fk
-    local ref_table
-    local ref_column
-    local has_check
-    local check_operator
-    local check_value
-    local value
-    local line
-    local pk_positions=""
-    local duplicate
-    local ref_data
-
-    if [[ ! -f "$meta_file" || ! -f "$data_file" ]]; then
-        return 1
-    fi
-
-    while read meta_line || [[ -n "$meta_line" ]]
-    do
-        position=$((position + 1))
-
-        column_name=$(get_meta_field "$meta_line" 1)
-        dtype=$(get_meta_field "$meta_line" 2)
-        pk=$(get_meta_field "$meta_line" 3)
-        nullable=$(get_meta_field "$meta_line" 4)
-        unique=$(get_meta_field "$meta_line" 5)
-        fk=$(get_meta_field "$meta_line" 6)
-        ref_table=$(get_meta_field "$meta_line" 7)
-        ref_column=$(get_meta_field "$meta_line" 8)
-        has_check=$(get_meta_field "$meta_line" 12)
-        check_operator=$(get_meta_field "$meta_line" 13)
-        check_value=$(get_meta_field "$meta_line" 14)
-
-        if [[ "$pk" == "True" ]]; then
-            pk_positions+="$position,"
-        fi
-
-        while read line || [[ -n "$line" ]]
-        do
-            value=$(get_record_field "$line" "$position")
-
-            if ! validate_value "$value" "$dtype" "$nullable" \
-                "$has_check" "$check_operator" "$check_value"; then
-                echo "Validation failed in table $table_name, column $column_name."
-                return 1
-            fi
-
-            if [[ "$fk" == "True" && "$value" != "" ]]; then
-
-                # When a child references the parent column being
-                # updated, check against the staged parent data.
-                if [[ "$ref_table" == "$table_name" &&
-                      "$ref_column" == "$update_column" ]]; then
-
-                    ref_pos="$update_pos"
-                    ref_data="$parent_tmp"
-
-                    if ! awk -F'|' -v p="$ref_pos" -v v="$value" '
-                        $p == v { found=1 }
-                        END { exit !found }
-                    ' "$ref_data"; then
-                        echo "Foreign key validation failed in $table_name."
-                        return 1
-                    fi
-
-                else
-                    if ! value_exists "$value" "$ref_table" "$ref_column"; then
-                        echo "Foreign key validation failed in $table_name."
-                        return 1
-                    fi
-                fi
-            fi
-
-        done < "$data_file"
-
-        if [[ "$unique" == "True" ]]; then
-            duplicate=$(cut -d'|' -f"$position" "$data_file" |
-                grep -v '^$' | sort | uniq -d)
-
-            if [[ "$duplicate" != "" ]]; then
-                echo "UNIQUE validation failed in column $column_name."
-                return 1
-            fi
-        fi
-
-    done < "$meta_file"
-
-    # Check the complete primary-key combination.
-    if [[ "$pk_positions" != "" ]]; then
-        pk_positions="${pk_positions%,}"
-
-        if ! awk -F'|' -v cols="$pk_positions" '
-            BEGIN {
-                count = split(cols, positions, ",")
-            }
-
-            {
-                key = ""
-
-                for (i=1; i<=count; i++) {
-                    key = key SUBSEP $positions[i]
-                }
-
-                if (seen[key]++) {
-                    exit 1
-                }
-            }
-        ' "$data_file"; then
-            echo "PRIMARY KEY validation failed in table $table_name."
-            return 1
-        fi
-    fi
-
-    return 0
-}
-
-# Check whether a record satisfies all WHERE conditions.
 record_matches()
 {
-    local record="$1"
-    local condition
-    local position
-    local dtype
-    local operator
-    local expected
-    local actual
+    record="$1"
+    condition_number=0
 
-    while read condition || [[ -n "$condition" ]]
+    while [[ "$condition_number" -lt "$condition_count" ]]
     do
-        position=$(echo "$condition" | cut -d'|' -f1)
-        dtype=$(echo "$condition" | cut -d'|' -f2)
-        operator=$(echo "$condition" | cut -d'|' -f3)
-        expected=$(echo "$condition" | cut -d'|' -f4)
+        position="${where_positions[$condition_number]}"
+        dtype="${where_types[$condition_number]}"
+        operator="${where_operators[$condition_number]}"
+        expected="${where_values[$condition_number]}"
 
         actual=$(get_record_field "$record" "$position")
 
@@ -297,32 +158,21 @@ record_matches()
             return 1
         fi
 
-    done < "$conditions_file"
+        condition_number=$((condition_number + 1))
+    done
 
     return 0
 }
 
 # --------------------------------------------------
-# Get database and table
+# Get table
 # --------------------------------------------------
-
-read -p "Enter the database you want to update: " db_name
-
-if [[ ! "$db_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
-    echo "Invalid database name."
-    exit 1
-fi
-
-if [[ ! -d "$DB_DIR/$db_name" ]]; then
-    echo "Database does not exist."
-    exit 1
-fi
 
 read -p "Enter the table you want to update: " table_name
 
 if [[ ! "$table_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
     echo "Invalid table name."
-    exit 1
+    return 1
 fi
 
 table_path="$DB_DIR/$db_name/$table_name"
@@ -330,7 +180,7 @@ meta_path="$table_path.meta"
 
 if [[ ! -f "$table_path" || ! -f "$meta_path" ]]; then
     echo "Table does not exist."
-    exit 1
+    return 1
 fi
 
 # --------------------------------------------------
@@ -343,7 +193,7 @@ update_pos=$(get_column_position "$meta_path" "$update_column")
 
 if [[ "$update_pos" == "" ]]; then
     echo "Column does not exist."
-    exit 1
+    return 1
 fi
 
 update_meta=$(sed -n "${update_pos}p" "$meta_path")
@@ -355,16 +205,16 @@ update_unique=$(get_meta_field "$update_meta" 5)
 update_fk=$(get_meta_field "$update_meta" 6)
 update_ref_table=$(get_meta_field "$update_meta" 7)
 update_ref_column=$(get_meta_field "$update_meta" 8)
-update_has_check=$(get_meta_field "$update_meta" 12)
-update_check_operator=$(get_meta_field "$update_meta" 13)
+update_check=$(get_meta_field "$update_meta" 12)
+update_operator=$(get_meta_field "$update_meta" 13)
 update_check_value=$(get_meta_field "$update_meta" 14)
 
 read -p "Enter the new value: " new_value
 
 if ! validate_value "$new_value" "$update_type" "$update_nullable" \
-    "$update_has_check" "$update_check_operator" "$update_check_value"; then
+    "$update_check" "$update_operator" "$update_check_value"; then
     echo "The new value violates the column constraints."
-    exit 1
+    return 1
 fi
 
 # --------------------------------------------------
@@ -375,12 +225,9 @@ conditions_file="$DB_DIR/$db_name/.conditions_$$"
 matched_file="$DB_DIR/$db_name/.matched_$$"
 old_values_file="$DB_DIR/$db_name/.old_values_$$"
 parent_tmp="$DB_DIR/$db_name/.parent_tmp_$$"
-manifest_file="$DB_DIR/$db_name/.manifest_$$"
+child_tmp="$DB_DIR/$db_name/.child_tmp_$$"
 
-child_tmp=""
-next_tmp=""
-
-touch "$conditions_file" "$matched_file" "$old_values_file" "$manifest_file"
+touch "$conditions_file" "$matched_file" "$old_values_file"
 
 # --------------------------------------------------
 # Get WHERE conditions
@@ -390,13 +237,19 @@ read -p "How many WHERE conditions do you want? " condition_count
 
 if [[ ! "$condition_count" =~ ^[1-9][0-9]*$ ]]; then
     fail "Invalid number of conditions."
+    return 1
 fi
 
-counter=1
+declare -a where_positions
+declare -a where_types
+declare -a where_operators
+declare -a where_values
 
-while [[ $counter -le $condition_count ]]
+counter=0
+
+while [[ "$counter" -lt "$condition_count" ]]
 do
-    echo "Condition $counter"
+    echo "Condition $((counter + 1))"
 
     read -p "Enter column name: " where_column
 
@@ -404,12 +257,12 @@ do
 
     if [[ "$where_pos" == "" ]]; then
         fail "WHERE column does not exist."
+        return 1
     fi
 
     where_meta=$(sed -n "${where_pos}p" "$meta_path")
     where_type=$(get_meta_field "$where_meta" 2)
 
-    echo "Choose operator:"
     echo "1. ="
     echo "2. !="
     echo "3. >"
@@ -417,7 +270,7 @@ do
     echo "5. >="
     echo "6. <="
 
-    read -p "Choice: " choice
+    read -p "Choose operator: " choice
 
     case "$choice" in
         1) operator="=" ;;
@@ -426,7 +279,10 @@ do
         4) operator="<" ;;
         5) operator=">=" ;;
         6) operator="<=" ;;
-        *) fail "Invalid WHERE operator." ;;
+        *)
+            fail "Invalid WHERE operator."
+            return 1
+            ;;
     esac
 
     read -p "Enter comparison value: " where_value
@@ -434,9 +290,13 @@ do
     if [[ "$where_type" == "number" &&
           ! "$where_value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
         fail "Invalid numeric WHERE value."
+        return 1
     fi
 
-    echo "$where_pos|$where_type|$operator|$where_value" >> "$conditions_file"
+    where_positions[$counter]="$where_pos"
+    where_types[$counter]="$where_type"
+    where_operators[$counter]="$operator"
+    where_values[$counter]="$where_value"
 
     counter=$((counter + 1))
 done
@@ -448,278 +308,260 @@ done
 line_number=0
 match_count=0
 
-while read line || [[ -n "$line" ]]
+while read line || [[ "$line" != "" ]]
 do
     line_number=$((line_number + 1))
 
     if record_matches "$line"; then
-        echo "$line_number" >> "$matched_file"
 
         old_value=$(get_record_field "$line" "$update_pos")
 
         if [[ "$old_value" != "$new_value" ]]; then
+            echo "$line_number" >> "$matched_file"
             echo "$old_value" >> "$old_values_file"
+            match_count=$((match_count + 1))
         fi
 
-        match_count=$((match_count + 1))
     fi
 
 done < "$table_path"
 
 if [[ "$match_count" -eq 0 ]]; then
-    fail "No records matched the WHERE conditions."
+    fail "No records need to be updated."
+    return 1
 fi
 
 echo "Matching records: $match_count"
 
 # --------------------------------------------------
-# Stage parent table update
+# Build updated parent table
 # --------------------------------------------------
 
-awk -F'|' -v OFS='|' -v p="$update_pos" -v v="$new_value" '
-    NR == FNR {
-        matched[$1] = 1
-        next
-    }
+line_number=0
 
-    FNR in matched {
-        $p = v
-    }
+while read line || [[ "$line" != "" ]]
+do
+    line_number=$((line_number + 1))
 
-    {
-        print
-    }
-' "$matched_file" "$table_path" > "$parent_tmp"
+    matched=$(grep -x "$line_number" "$matched_file")
 
-if [[ ! -s "$old_values_file" ]]; then
-    echo "$table_path|$parent_tmp|$table_path.backup_$$" >> "$manifest_file"
-else
-    echo "$table_path|$parent_tmp|$table_path.backup_$$" >> "$manifest_file"
-fi
+    if [[ "$matched" != "" ]]; then
 
-# --------------------------------------------------
-# Check FK when updating an FK column
-# --------------------------------------------------
+        new_record=""
+        column_number=1
 
-if [[ "$update_fk" == "True" && "$new_value" != "" ]]; then
-
-    if ! value_exists "$new_value" "$update_ref_table" "$update_ref_column"; then
-        fail "The new foreign-key value does not exist in the referenced table."
-    fi
-fi
-
-# --------------------------------------------------
-# Prepare ON UPDATE actions in child tables
-# --------------------------------------------------
-
-if [[ -s "$old_values_file" ]]; then
-
-    for child_meta in "$DB_DIR/$db_name"/*.meta
-    do
-        [[ -f "$child_meta" ]] || continue
-
-        child_table="${child_meta%.meta}"
-
-        # Self-referencing foreign keys are not supported here.
-        if [[ "$child_table" == "$table_path" ]]; then
-            continue
-        fi
-
-        child_changed=0
-        child_tmp=""
-
-        child_pos=0
-
-        while read child_meta_line || [[ -n "$child_meta_line" ]]
+        while [[ "$column_number" -le "$(wc -l < "$meta_path")" ]]
         do
-            child_pos=$((child_pos + 1))
-
-            child_fk=$(get_meta_field "$child_meta_line" 6)
-            child_ref_table=$(get_meta_field "$child_meta_line" 7)
-            child_ref_column=$(get_meta_field "$child_meta_line" 8)
-            child_action=$(get_meta_field "$child_meta_line" 10)
-            child_nullable=$(get_meta_field "$child_meta_line" 4)
-
-            if [[ "$child_fk" == "True" &&
-                  "$child_ref_table" == "$table_name" &&
-                  "$child_ref_column" == "$update_column" ]]; then
-
-                child_data="$child_table"
-
-                if [[ ! -f "$child_data" ]]; then
-                    continue
-                fi
-
-                if [[ "$child_action" == "restrict" ]]; then
-
-                    if awk -F'|' -v p="$child_pos" '
-                        NR == FNR {
-                            old[$0] = 1
-                            next
-                        }
-
-                        $p in old {
-                            found = 1
-                        }
-
-                        END {
-                            exit !found
-                        }
-                    ' "$old_values_file" "$child_data"; then
-                        fail "ON UPDATE RESTRICT: child records reference the old value."
-                    fi
-
-                elif [[ "$child_action" == "set null" ]]; then
-
-                    if [[ "$child_nullable" != "True" ]]; then
-                        fail "ON UPDATE SET NULL failed: child column does not allow NULL."
-                    fi
-
-                    if [[ "$child_tmp" == "" ]]; then
-                        child_tmp="$child_table.update_tmp_$$"
-                        cp "$child_data" "$child_tmp" || fail "Could not prepare child table."
-                    fi
-
-                    next_tmp="$child_table.next_tmp_$$"
-
-                    awk -F'|' -v OFS='|' -v p="$child_pos" '
-                        NR == FNR {
-                            old[$0] = 1
-                            next
-                        }
-
-                        $p in old {
-                            $p = ""
-                        }
-
-                        {
-                            print
-                        }
-                    ' "$old_values_file" "$child_tmp" > "$next_tmp" ||
-                        fail "Could not prepare SET NULL changes."
-
-                    mv "$next_tmp" "$child_tmp" ||
-                        fail "Could not prepare SET NULL changes."
-
-                    next_tmp=""
-                    child_changed=1
-
-                elif [[ "$child_action" == "cascade" ]]; then
-
-                    if [[ "$child_tmp" == "" ]]; then
-                        child_tmp="$child_table.update_tmp_$$"
-                        cp "$child_data" "$child_tmp" || fail "Could not prepare child table."
-                    fi
-
-                    next_tmp="$child_table.next_tmp_$$"
-
-                    awk -F'|' -v OFS='|' -v p="$child_pos" -v v="$new_value" '
-                        NR == FNR {
-                            old[$0] = 1
-                            next
-                        }
-
-                        $p in old {
-                            $p = v
-                        }
-
-                        {
-                            print
-                        }
-                    ' "$old_values_file" "$child_tmp" > "$next_tmp" ||
-                        fail "Could not prepare CASCADE changes."
-
-                    mv "$next_tmp" "$child_tmp" ||
-                        fail "Could not prepare CASCADE changes."
-
-                    next_tmp=""
-                    child_changed=1
-
-                else
-                    fail "Unknown ON UPDATE action in $child_meta."
-                fi
+            if [[ "$column_number" -eq "$update_pos" ]]; then
+                value="$new_value"
+            else
+                value=$(get_record_field "$line" "$column_number")
             fi
 
-        done < "$child_meta"
-
-        # Validate the complete child table after all its FK changes.
-        if [[ "$child_changed" -eq 1 ]]; then
-
-            if ! validate_table "$(basename "$child_table")" \
-                "$child_meta" "$child_tmp"; then
-                fail "A child-table validation failed. No changes were saved."
+            if [[ "$column_number" -eq 1 ]]; then
+                new_record="$value"
+            else
+                new_record="$new_record|$value"
             fi
 
-            echo "$child_table|$child_tmp|$child_table.backup_$$" >> "$manifest_file"
-            child_tmp=""
-        fi
+            column_number=$((column_number + 1))
+        done
 
-    done
-fi
+        echo "$new_record" >> "$parent_tmp"
 
-# --------------------------------------------------
-# Validate complete parent table
-# --------------------------------------------------
-
-if ! validate_table "$table_name" "$meta_path" "$parent_tmp"; then
-    fail "Parent-table validation failed. No changes were saved."
-fi
-
-# --------------------------------------------------
-# Commit staged changes
-# --------------------------------------------------
-
-# First create backups for every table.
-while read entry || [[ -n "$entry" ]]
-do
-    original=$(echo "$entry" | cut -d'|' -f1)
-    backup=$(echo "$entry" | cut -d'|' -f3)
-
-    cp "$original" "$backup" || fail "Could not create table backups."
-
-done < "$manifest_file"
-
-# Replace original files only after all validation succeeds.
-commit_failed=0
-
-while read entry || [[ -n "$entry" ]]
-do
-    original=$(echo "$entry" | cut -d'|' -f1)
-    temporary=$(echo "$entry" | cut -d'|' -f2)
-
-    if ! mv "$temporary" "$original"; then
-        commit_failed=1
-        break
+    else
+        echo "$line" >> "$parent_tmp"
     fi
 
-done < "$manifest_file"
+done < "$table_path"
 
-# Roll back if any replacement fails.
-if [[ "$commit_failed" -eq 1 ]]; then
+# --------------------------------------------------
+# Check UNIQUE constraint
+# --------------------------------------------------
 
-    while read entry || [[ -n "$entry" ]]
-    do
-        original=$(echo "$entry" | cut -d'|' -f1)
-        backup=$(echo "$entry" | cut -d'|' -f3)
+if [[ "$update_unique" == "True" || "$update_pk" == "True" ]]; then
 
-        if [[ -f "$backup" ]]; then
-            cp "$backup" "$original"
-        fi
+    duplicate=$(cut -d'|' -f"$update_pos" "$parent_tmp" |
+        grep -v '^$' | sort | uniq -d)
 
-    done < "$manifest_file"
+    if [[ "$duplicate" != "" ]]; then
+        fail "Duplicate value violates UNIQUE or PRIMARY KEY."
+        return 1
+    fi
 
-    fail "Commit failed. Original table files were restored."
 fi
 
-# Remove backups.
-while read entry || [[ -n "$entry" ]]
-do
-    backup=$(echo "$entry" | cut -d'|' -f3)
-    rm -f "$backup"
+# --------------------------------------------------
+# Check foreign key when updating an FK column
+# --------------------------------------------------
 
-done < "$manifest_file"
+if [[ "$update_fk" == "True" && "$new_value" != "NULL" ]]; then
+
+    reference_table="$DB_DIR/$db_name/$update_ref_table"
+    reference_meta="$reference_table.meta"
+
+    if [[ ! -f "$reference_table" || ! -f "$reference_meta" ]]; then
+        fail "Referenced table does not exist."
+        return 1
+    fi
+
+    reference_pos=$(get_column_position "$reference_meta" "$update_ref_column")
+
+    if [[ "$reference_pos" == "" ]]; then
+        fail "Referenced column does not exist."
+        return 1
+    fi
+
+    found=False
+
+    while read reference_record || [[ "$reference_record" != "" ]]
+    do
+        reference_value=$(get_record_field "$reference_record" "$reference_pos")
+
+        if [[ "$reference_value" == "$new_value" ]]; then
+            found=True
+            break
+        fi
+
+    done < "$reference_table"
+
+    if [[ "$found" == "False" ]]; then
+        fail "Foreign key value does not exist."
+        return 1
+    fi
+
+fi
+
+# --------------------------------------------------
+# Apply ON UPDATE actions in child tables
+# --------------------------------------------------
+
+for child_meta in "$DB_DIR/$db_name"/*.meta
+do
+    if [[ -f "$child_meta" ]]; then
+
+        child_table=$(echo "$child_meta" | sed 's/\.meta$//')
+
+        if [[ "$child_table" != "$table_path" ]]; then
+
+            child_position=0
+
+            while read child_line || [[ "$child_line" != "" ]]
+            do
+                child_position=$((child_position + 1))
+
+                child_fk=$(get_meta_field "$child_line" 6)
+                child_ref_table=$(get_meta_field "$child_line" 7)
+                child_ref_column=$(get_meta_field "$child_line" 8)
+                child_action=$(get_meta_field "$child_line" 10)
+
+                if [[ "$child_fk" == "True" &&
+                      "$child_ref_table" == "$table_name" &&
+                      "$child_ref_column" == "$update_column" ]]; then
+
+                    case "$child_action" in
+
+                        RESTRICT|restrict)
+
+                            while read child_record || [[ "$child_record" != "" ]]
+                            do
+                                child_value=$(get_record_field "$child_record" "$child_position")
+
+                                if [[ "$child_value" != "" ]]; then
+                                    old_match=$(grep -F -x "$child_value" "$old_values_file")
+
+                                    if [[ "$old_match" != "" ]]; then
+                                        fail "ON UPDATE RESTRICT: child records reference the old value."
+                                        return 1
+                                    fi
+                                fi
+
+                            done < "$child_table"
+
+                            ;;
+
+                        CASCADE|cascade|SET_NULL|set_null)
+
+                            child_tmp="$child_table.tmp_$$"
+                            child_changed=False
+
+                            while read child_record || [[ "$child_record" != "" ]]
+                            do
+                                child_value=$(get_record_field "$child_record" "$child_position")
+                                old_match=$(grep -F -x "$child_value" "$old_values_file")
+
+                                if [[ "$old_match" != "" ]]; then
+
+                                    new_record=""
+                                    column_number=1
+
+                                    while [[ "$column_number" -le "$(wc -l < "$child_meta")" ]]
+                                    do
+                                        if [[ "$column_number" -eq "$child_position" ]]; then
+
+                                            if [[ "$child_action" == "CASCADE" ||
+                                                  "$child_action" == "cascade" ]]; then
+                                                value="$new_value"
+                                            else
+                                                value="NULL"
+                                            fi
+
+                                        else
+                                            value=$(get_record_field "$child_record" "$column_number")
+                                        fi
+
+                                        if [[ "$column_number" -eq 1 ]]; then
+                                            new_record="$value"
+                                        else
+                                            new_record="$new_record|$value"
+                                        fi
+
+                                        column_number=$((column_number + 1))
+                                    done
+
+                                    echo "$new_record" >> "$child_tmp"
+                                    child_changed=True
+
+                                else
+                                    echo "$child_record" >> "$child_tmp"
+                                fi
+
+                            done < "$child_table"
+
+                            if [[ "$child_changed" == "True" ]]; then
+                                mv "$child_tmp" "$child_table"
+                            else
+                                rm -f "$child_tmp"
+                            fi
+
+                            ;;
+
+                        *)
+                            fail "Unknown ON UPDATE action."
+                            return 1
+                            ;;
+
+                    esac
+
+                fi
+
+            done < "$child_meta"
+
+        fi
+    fi
+done
+
+# --------------------------------------------------
+# Save parent table
+# --------------------------------------------------
+
+mv "$parent_tmp" "$table_path" || {
+    fail "Could not update parent table."
+    return 1
+}
 
 cleanup
 
 echo "Update completed successfully."
+return 0
 

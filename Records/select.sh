@@ -1,175 +1,219 @@
 
 #!/bin/bash
 
-PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-DB_DIR="$PROJECT_DIR/DB"
+read -p "Enter the table you want to select from: " table_name
 
-read -p "Enter the database you want to select from: " db_name
+table_path="$DB_DIR/$db_name/$table_name"
+meta_path="$table_path.meta"
 
-if [[ -d "$DB_DIR/$db_name" ]]; then
+if [[ -f "$table_path" ]]; then
 
-    read -p "Enter the table you want to select from: " table_name
+    if [[ -f "$meta_path" ]]; then
 
-    if [[ -f "$DB_DIR/$db_name/$table_name" ]]; then
+        read -p "Enter the column names you want to select (separated by commas, or *): " columns
+        read -p "Do you want to add a WHERE condition? (y/n): " choice
 
-        meta_path="$DB_DIR/$db_name/$table_name.meta"
+        if [[ "$choice" == "y" ]]; then
 
-        if [[ -f "$meta_path" ]]; then
+            read -p "Enter the WHERE column: " where_column
+            read -p "Enter the WHERE operator (=, !=, >, <, >=, <=): " operator
+            read -p "Enter the WHERE value: " where_value
 
-            read -p "Enter the column names you want to select (separated by commas, or *): " columns
+            case "$operator" in
+                "="|"!="|">"|"<"|">="|"<=")
+                    ;;
+                *)
+                    echo "Invalid operator."
+                    return 1
+                    ;;
+            esac
 
-            read -p "Do you want to add a WHERE condition? (y/n): " choice
+        elif [[ "$choice" != "n" ]]; then
+            echo "Invalid choice."
+            return 1
+        fi
 
-            if [[ "$choice" == "y" ]]; then
-                read -p "Enter the WHERE column: " where_column
-                read -p "Enter the WHERE operator (=, !=, >, <, >=, <=): " operator
-                read -p "Enter the WHERE value: " where_value
+        # Find the position and datatype of the WHERE column
+
+        column_count=0
+        where_position=0
+        where_type=""
+
+        while read line || [[ -n "$line" ]]
+        do
+            column_name=$(echo "$line" | cut -d':' -f1)
+
+            if [[ "$column_name" != "" ]]; then
+
+                column_count=$((column_count + 1))
+
+                if [[ "$column_name" == "$where_column" ]]; then
+                    where_position=$column_count
+                    where_type=$(echo "$line" | cut -d':' -f2)
+                fi
+
             fi
 
-            # Find the position of the WHERE column
-            column_count=0
-            where_position=0
+        done < "$meta_path"
 
-            while read -r line || [[ -n "$line" ]]
+        if [[ "$choice" == "y" && "$where_position" -eq 0 ]]; then
+            echo "Column doesn't exist."
+            return 1
+        fi
+
+        # Validate numeric WHERE values
+
+        if [[ "$choice" == "y" && "$where_type" == "number" ]]; then
+
+            if [[ ! "$where_value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+                echo "Invalid numeric value."
+                return 1
+            fi
+
+        fi
+
+        # Find positions of selected columns
+
+        declare -a selected_positions
+
+        if [[ "$columns" == "*" || "$columns" == "" ]]; then
+
+            column_count=0
+
+            while read line || [[ -n "$line" ]]
             do
                 column_name=$(echo "$line" | cut -d':' -f1)
 
                 if [[ "$column_name" != "" ]]; then
                     column_count=$((column_count + 1))
-
-                    if [[ "$column_name" == "$where_column" ]]; then
-                        where_position=$column_count
-                    fi
+                    selected_positions+=("$column_count")
                 fi
 
             done < "$meta_path"
 
-            if [[ "$choice" == "y" && "$where_position" -eq 0 ]]; then
-                echo "Column doesn't exist."
-                exit 1
-            fi
+        else
 
-            # Find the positions of the selected columns
-            selected_positions=()
+            requested_count=$(echo "$columns" | tr ',' '\n' | wc -l)
 
-            if [[ "$columns" == "*" || "$columns" == "" ]]; then
+            for ((i=1; i<=requested_count; i++))
+            do
+                requested_column=$(echo "$columns" | cut -d',' -f"$i")
+
+                # Remove spaces around the column name
+
+                requested_column=$(echo "$requested_column" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
 
                 column_count=0
+                found=0
 
-                while read -r line || [[ -n "$line" ]]
+                while read line || [[ -n "$line" ]]
                 do
                     column_name=$(echo "$line" | cut -d':' -f1)
 
                     if [[ "$column_name" != "" ]]; then
+
                         column_count=$((column_count + 1))
-                        selected_positions+=("$column_count")
+
+                        if [[ "$column_name" == "$requested_column" ]]; then
+                            selected_positions+=("$column_count")
+                            found=1
+                        fi
+
                     fi
 
                 done < "$meta_path"
 
-            else
+                if [[ "$found" -eq 0 ]]; then
+                    echo "Column $requested_column doesn't exist."
+                    return 1
+                fi
 
-                requested_count=$(echo "$columns" | tr ',' '\n' | wc -l)
+            done
 
-                for ((i=1; i<=requested_count; i++))
-                do
-                    requested_column=$(echo "$columns" | cut -d',' -f"$i")
-                    column_count=0
-                    found=0
+        fi
 
-                    while read -r line || [[ -n "$line" ]]
-                    do
-                        column_name=$(echo "$line" | cut -d':' -f1)
+        # Display matching records
 
-                        if [[ "$column_name" != "" ]]; then
-                            column_count=$((column_count + 1))
+        echo "Selected records:"
 
-                            if [[ "$column_name" == "$requested_column" ]]; then
-                                selected_positions+=("$column_count")
-                                found=1
-                            fi
-                        fi
+        found_rows=0
 
-                    done < "$meta_path"
+        while read line || [[ -n "$line" ]]
+        do
 
-                    if [[ "$found" -eq 0 ]]; then
-                        echo "Column $requested_column doesn't exist."
-                        exit 1
+            match=1
+
+            if [[ "$choice" == "y" ]]; then
+
+                value=$(echo "$line" | cut -d'|' -f"$where_position")
+
+                if [[ "$where_type" == "number" ]]; then
+
+                    result=$(echo "$value $operator $where_value" | bc -l)
+
+                    if [[ "$result" != "1" ]]; then
+                        match=0
                     fi
 
-                done
-            fi
-
-            # Display matching records
-            echo "Selected records:"
-
-            found_rows=0
-
-            while read -r line
-            do
-                if [[ "$choice" == "y" ]]; then
-
-                    value=$(echo "$line" | cut -d'|' -f"$where_position")
-                    match=0
+                else
 
                     case "$operator" in
                         "=")
-                            [[ "$value" == "$where_value" ]] && match=1
+                            [[ "$value" == "$where_value" ]] || match=0
                             ;;
                         "!=")
-                            [[ "$value" != "$where_value" ]] && match=1
+                            [[ "$value" != "$where_value" ]] || match=0
                             ;;
                         ">")
-                            [[ "$value" -gt "$where_value" ]] && match=1
+                            [[ "$value" > "$where_value" ]] || match=0
                             ;;
                         "<")
-                            [[ "$value" -lt "$where_value" ]] && match=1
+                            [[ "$value" < "$where_value" ]] || match=0
                             ;;
                         ">=")
-                            [[ "$value" -ge "$where_value" ]] && match=1
+                            [[ "$value" > "$where_value" || "$value" == "$where_value" ]] || match=0
                             ;;
                         "<=")
-                            [[ "$value" -le "$where_value" ]] && match=1
-                            ;;
-                        *)
-                            echo "Invalid operator."
-                            exit 1
+                            [[ "$value" < "$where_value" || "$value" == "$where_value" ]] || match=0
                             ;;
                     esac
 
-                else
-                    match=1
                 fi
 
-                if [[ "$match" -eq 1 ]]; then
-
-                    for position in "${selected_positions[@]}"
-                    do
-                        value=$(echo "$line" | cut -d'|' -f"$position")
-                        printf "%s|" "$value"
-                    done
-
-                    echo
-                    found_rows=1
-                fi
-
-            done < "$DB_DIR/$db_name/$table_name"
-
-            if [[ "$found_rows" -eq 0 ]]; then
-                echo "No matching records found."
-            else
-                echo "Records displayed successfully."
             fi
 
+            if [[ "$match" -eq 1 ]]; then
+
+                selected_record=""
+
+                for position in "${selected_positions[@]}"
+                do
+                    value=$(echo "$line" | cut -d'|' -f"$position")
+                    selected_record="$selected_record$value|"
+                done
+
+                echo "$selected_record"
+                found_rows=1
+
+            fi
+
+        done < "$table_path"
+
+        if [[ "$found_rows" -eq 0 ]]; then
+            echo "No matching records found."
         else
-            echo "Metadata file doesn't exist."
+            echo "Records displayed successfully."
         fi
 
     else
-        echo "Table doesn't exist. Check your tables again."
+        echo "Metadata file doesn't exist."
+        return 1
     fi
 
 else
-    echo "Database doesn't exist."
+    echo "Table doesn't exist. Check your tables again."
+    return 1
 fi
+
+return 0
 

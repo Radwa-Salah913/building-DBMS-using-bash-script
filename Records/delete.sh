@@ -1,16 +1,6 @@
 
 #!/bin/bash
 
-PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-DB_DIR="$PROJECT_DIR/DB"
-
-read -p "Enter the database you want to delete from: " db_name
-
-if [[ ! -d "$DB_DIR/$db_name" ]]; then
-    echo "Database does not exist."
-    exit 1
-fi
-
 read -p "Enter the table you want to delete from: " table_name
 
 table_path="$DB_DIR/$db_name/$table_name"
@@ -18,7 +8,7 @@ meta_path="$DB_DIR/$db_name/$table_name.meta"
 
 if [[ ! -f "$table_path" || ! -f "$meta_path" ]]; then
     echo "Table or metadata file does not exist."
-    exit 1
+    return 1
 fi
 
 conditions_path="$table_path.conditions.$$"
@@ -27,9 +17,7 @@ matched_path="$table_path.matched.$$"
 
 > "$conditions_path"
 
-# ----------------------------------
 # 1. Get WHERE conditions
-# ----------------------------------
 
 add_condition="y"
 
@@ -58,7 +46,7 @@ do
     if [[ "$column_found" == "False" ]]; then
         echo "Column does not exist."
         rm -f "$conditions_path"
-        exit 1
+        return 1
     fi
 
     read -p "Enter the operator (=, !=, >, <, >=, <=): " operator
@@ -68,14 +56,14 @@ do
           "$operator" != ">=" && "$operator" != "<=" ]]; then
         echo "Invalid operator."
         rm -f "$conditions_path"
-        exit 1
+        return 1
     fi
 
     if [[ "$data_type" == "string" &&
           "$operator" != "=" && "$operator" != "!=" ]]; then
         echo "String columns only support = and !=."
         rm -f "$conditions_path"
-        exit 1
+        return 1
     fi
 
     read -p "Enter the value: " condition_value
@@ -83,26 +71,15 @@ do
     if [[ "$condition_value" == *"|"* ]]; then
         echo "Value cannot contain the | delimiter."
         rm -f "$conditions_path"
-        exit 1
+        return 1
     fi
 
     if [[ "$data_type" == "number" || "$data_type" == "int" ]]; then
-
-        if [[ "$operator" == ">" || "$operator" == "<" ||
-              "$operator" == ">=" || "$operator" == "<=" ]]; then
-
-            if [[ ! "$condition_value" =~ ^-?[0-9]+$ ]]; then
-                echo "Order comparisons currently support integers only."
-                rm -f "$conditions_path"
-                exit 1
-            fi
-
-        elif [[ "$condition_value" != "" &&
-                ! "$condition_value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
-
+        if [[ "$condition_value" != "" &&
+              ! "$condition_value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
             echo "Invalid number."
             rm -f "$conditions_path"
-            exit 1
+            return 1
         fi
     fi
 
@@ -113,9 +90,7 @@ do
     read -p "Add another condition? (y/n): " add_condition
 done
 
-# ----------------------------------
 # 2. Find matching parent records
-# ----------------------------------
 
 > "$temp_path"
 > "$matched_path"
@@ -144,23 +119,10 @@ do
                     condition_matches="True"
                 fi
                 ;;
-            ">")
-                if [[ "$record_value" -gt "$condition_value" ]]; then
-                    condition_matches="True"
-                fi
-                ;;
-            "<")
-                if [[ "$record_value" -lt "$condition_value" ]]; then
-                    condition_matches="True"
-                fi
-                ;;
-            ">=")
-                if [[ "$record_value" -ge "$condition_value" ]]; then
-                    condition_matches="True"
-                fi
-                ;;
-            "<=")
-                if [[ "$record_value" -le "$condition_value" ]]; then
+            ">"|"<"|">="|"<=")
+                result=$(echo "$record_value $condition_operator $condition_value" | bc -l)
+
+                if [[ "$result" == "1" ]]; then
                     condition_matches="True"
                 fi
                 ;;
@@ -181,10 +143,12 @@ do
 
 done < "$table_path"
 
-if [[ ! -s "$matched_path" ]]; then
+matched_count=$(wc -l < "$matched_path")
+
+if [[ "$matched_count" -eq 0 ]]; then
     echo "No records matched the conditions."
     rm -f "$conditions_path" "$temp_path" "$matched_path"
-    exit 0
+    return 0
 fi
 
 echo "Records that will be deleted:"
@@ -195,18 +159,16 @@ read -p "Are you sure? (y/n): " confirmation
 if [[ "$confirmation" != "y" && "$confirmation" != "Y" ]]; then
     echo "Deletion cancelled."
     rm -f "$conditions_path" "$temp_path" "$matched_path"
-    exit 0
+    return 0
 fi
 
-# ----------------------------------
 # 3. Check all RESTRICT references
-# ----------------------------------
 
 for child_meta_path in "$DB_DIR/$db_name"/*.meta
 do
     if [[ -f "$child_meta_path" ]]; then
 
-        child_table=$(basename "$child_meta_path" .meta)
+        child_table=$(echo "$child_meta_path" | sed 's|.*/||; s/\.meta$//')
         child_table_path="$DB_DIR/$db_name/$child_table"
 
         if [[ "$child_table" != "$table_name" &&
@@ -233,7 +195,7 @@ do
 
                         echo "Unsupported ON DELETE action: $on_delete"
                         rm -f "$conditions_path" "$temp_path" "$matched_path"
-                        exit 1
+                        return 1
                     fi
 
                     parent_column_position=0
@@ -249,12 +211,13 @@ do
                         fi
 
                         parent_column_position=$((parent_column_position + 1))
+
                     done < "$meta_path"
 
                     if [[ "$parent_column_found" == "False" ]]; then
                         echo "Referenced parent column does not exist."
                         rm -f "$conditions_path" "$temp_path" "$matched_path"
-                        exit 1
+                        return 1
                     fi
 
                     if [[ "$action" == "set null" ]]; then
@@ -263,7 +226,7 @@ do
                         if [[ "$nullable" != "True" ]]; then
                             echo "SET_NULL requires a nullable FK column."
                             rm -f "$conditions_path" "$temp_path" "$matched_path"
-                            exit 1
+                            return 1
                         fi
                     fi
 
@@ -281,11 +244,13 @@ do
                                     echo "Deletion blocked by RESTRICT."
                                     echo "Referenced by table: $child_table"
                                     rm -f "$conditions_path" "$temp_path" "$matched_path"
-                                    exit 1
+                                    return 1
                                 fi
 
                             done < "$matched_path"
+
                         done < "$child_table_path"
+
                     fi
                 fi
 
@@ -296,15 +261,13 @@ do
     fi
 done
 
-# ----------------------------------
 # 4. Apply CASCADE and SET_NULL
-# ----------------------------------
 
 for child_meta_path in "$DB_DIR/$db_name"/*.meta
 do
     if [[ -f "$child_meta_path" ]]; then
 
-        child_table=$(basename "$child_meta_path" .meta)
+        child_table=$(echo "$child_meta_path" | sed 's|.*/||; s/\.meta$//')
         child_table_path="$DB_DIR/$db_name/$child_table"
 
         if [[ "$child_table" != "$table_name" &&
@@ -327,17 +290,26 @@ do
                       ( "$action" == "cascade" || "$action" == "set null" ) ]]; then
 
                     parent_column_position=0
+                    parent_column_found="False"
 
                     while read parent_meta_line || [[ -n "$parent_meta_line" ]]
                     do
                         parent_column=$(echo "$parent_meta_line" | cut -d':' -f1)
 
                         if [[ "$parent_column" == "$reference_column" ]]; then
+                            parent_column_found="True"
                             break
                         fi
 
                         parent_column_position=$((parent_column_position + 1))
+
                     done < "$meta_path"
+
+                    if [[ "$parent_column_found" == "False" ]]; then
+                        echo "Referenced parent column does not exist."
+                        rm -f "$conditions_path" "$temp_path" "$matched_path"
+                        return 1
+                    fi
 
                     child_column_count=$(wc -l < "$child_meta_path")
                     child_temp_path="$child_table_path.tmp.$$"
@@ -357,6 +329,7 @@ do
                                 child_matches="True"
                                 break
                             fi
+
                         done < "$matched_path"
 
                         if [[ "$action" == "cascade" ]]; then
@@ -375,7 +348,7 @@ do
                                 while [[ "$field_position" -le "$child_column_count" ]]
                                 do
                                     if [[ "$field_position" -eq $((child_column_position + 1)) ]]; then
-                                        field_value=""
+                                        field_value="NULL"
                                     else
                                         field_value=$(echo "$child_line" | cut -d'|' -f"$field_position")
                                     fi
@@ -394,6 +367,7 @@ do
                             else
                                 echo "$child_line" >> "$child_temp_path"
                             fi
+
                         fi
 
                     done < "$child_table_path"
@@ -410,13 +384,13 @@ do
     fi
 done
 
-# ----------------------------------
 # 5. Delete parent records
-# ----------------------------------
 
 mv "$temp_path" "$table_path"
 
 echo "Records deleted successfully."
 
 rm -f "$conditions_path" "$matched_path"
+
+return 0
 
