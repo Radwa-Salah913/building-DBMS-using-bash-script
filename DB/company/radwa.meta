@@ -1,0 +1,4 @@
+id:number:True:False:False:False::::::True:<:200
+name:string:False:True:False:True:departments:department_id:cascade:set null:menna:False::
+email:string:True:False:False:False::::::False::
+salary:number:False:False:True:False::::::False::

@@ -37,7 +37,7 @@ done
 }
 #---------------------------------------------------------------------
 function composite_key(){
-  table_path="$(cd "$( dirname "$0" )" && pwd)/../DB/$db_name/$table_name"
+  table_path="$DB_DIR/$db_name/$table_name"
   all_fks=$(cut -d : -f 3 "$table_path.meta") 
   ((flag=0))
   for i in $all_fks 
@@ -68,7 +68,7 @@ function check_referenec_table(){
 read -rp "Enter the name of table that referenec to or (# to cancel) " table_fk
 while true
 do   
-	table_path="$(cd "$( dirname "$0" )" && pwd)/../DB/$db_name/$table_fk.meta"
+	table_path="$DB_DIR/$db_name/$table_fk.meta"
 	if [[ $table_fk == '#' ]] 
 	then
 		  meta+=":False::::"
@@ -88,7 +88,7 @@ read -rp "Enter the name of column in the table that referenec to  " col_fk
 while true
 do
         
-	table_path="$(cd "$( dirname "$0" )" && pwd)/../DB/$db_name/$table_fk"
+	table_path="$DB_DIR/$db_name/$table_fk"
 	if [[ $col_fk == '#' ]] 
 	then
 	  meta+=":False::::"
@@ -292,7 +292,7 @@ else
 #append to file 
 echo "$meta" >> "$table_meta_file"
 
-local data_file="$full_path/$table_name"
+local data_file="$root_path/$table_name"
 awk  -v col="$col_name" '
 BEGIN{ FS="|" ; OFS="|" }
 {

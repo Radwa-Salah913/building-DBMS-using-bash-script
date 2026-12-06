@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 
-script_path="$(cd "$( dirname "$0" )" && pwd)"
-root_path="$script_path/../DB"
+
+root_path="$DB_DIR"
 
 ((i=1))
 echo "Avaliable Databases : "
