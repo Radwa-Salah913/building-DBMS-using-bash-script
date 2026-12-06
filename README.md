@@ -1,4 +1,3 @@
-# building-DBMS-using-bash-script
 # Bash-Based Database Management System (DBMS)
 
 ## Project Description
