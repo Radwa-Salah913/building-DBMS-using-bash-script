@@ -76,7 +76,7 @@ then
   { if ( $c == "") 
        print $0
   }
-' "$data_file" > "$data_file.temp" && mv "$data_file.temp"  "$data_file" || rm -f "$temp"
+' "$data_file" > "$data_file.temp" && mv "$data_file.temp"  "$data_file" || rm -f "$data_file.temp"
 
 elif [[ $option == "set null" ]]
 then
@@ -85,7 +85,7 @@ then
   {    $c = "" 
        print $0
   }
-' "$data_file" > "$data_file.temp" && mv "$data_file.temp"  "$data_file" || rm -f "$temp"
+' "$data_file" > "$data_file.temp" && mv "$data_file.temp"  "$data_file" || rm -f "$data_file.temp"
 fi
 
 # update meta_file of child that have reference to my table.
@@ -94,6 +94,7 @@ awk -v n="$col" '
 BEGIN { FS=":" ; OFS=":" }
 {
   if (NR == n){
+         $6="False"
 	  $7 = ""
 	  $8 = ""
 	  $9 = ""
@@ -101,7 +102,7 @@ BEGIN { FS=":" ; OFS=":" }
   }
   print $0
 }
-' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file" || rm -f "$temp"
+' "$meta_file" > "$meta_file.temp" && mv "$meta_file.temp" "$meta_file" || rm -f "$meta_file.temp"
 done <<< "$fks"
 
 done

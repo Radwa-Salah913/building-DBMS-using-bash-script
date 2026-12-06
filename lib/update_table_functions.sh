@@ -146,6 +146,29 @@ Ckeck_Column || return 0
 local data="$full_path/$table_name"
 local meta="$full_path/$table_name.meta"
 
+#check if there is fk related to this column.
+((f=0))
+for meta_file in "$full_path"/*.meta
+do
+f=$(awk -v oc="$old_column_name" -v t="$table_name" '
+  BEGIN { FS=":"  }
+  {
+  if ( $7 == t && $8 == oc )
+    print $1
+  }
+
+' $meta_file)
+
+if [[ -n $f ]]; then
+((f=1))
+break
+fi
+done
+
+if [[ $f -eq 1 ]]; then
+echo "Can't Drop this column it is reference for another column in another table."
+return 0
+fi
 # delete from file data.
 col_num=$(cut -d ':' -f 1 "$meta" | grep -nx "$old_column_name" | cut -d: -f1)
 cut -d '|' --complement -f"$col_num" "$data" > "$data.temp" && mv "$data.temp" "$data"
@@ -230,7 +253,9 @@ do
     # check that there is no duplicate values in the data.
     dup=$(awk -v n="$col_num" '
     BEGIN{ FS="|" }
+    {
     if(NR>1 && seen[$n]++ ){c++} 
+    }
     END{print c+0}
     ' "$data") 
     if [[ $dup -gt 0 && $new_value == "True" ]]; then
@@ -323,13 +348,13 @@ do
          BEGIN { FS="|"}
          {
          if(NR>1 && $n != "") {
-          x = $n+0 ; y = val+0
-          if(op == "=" && $n == $val) ;
-          else if(op == ">" && $n > $val) ;
-          else if(op == "<"&& $n < $val) ;
-          else if(op == "!=" && $n != $val) ;
-          else if(op == ">=" && $n >= $val) ;
-          else if(op == "<=" && $n <= $val) ;
+        
+          if(op == "=" && $n == val) ;
+          else if(op == ">" && $n > val) ;
+          else if(op == "<"&& $n < val) ;
+          else if(op == "!=" && $n != val) ;
+          else if(op == ">=" && $n >= val) ;
+          else if(op == "<=" && $n <= val) ;
           else c++
           }
         }
