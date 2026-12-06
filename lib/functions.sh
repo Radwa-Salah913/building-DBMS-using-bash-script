@@ -1,6 +1,8 @@
 #!/usr/bin/bash
 ## functions
 ###########################################################################
+<<<<<<< HEAD
+=======
 function is_reserved() {
     for r in "${reserved_words[@]}"; do
         [[ "$1" == "$r" ]] && return 0
@@ -8,6 +10,7 @@ function is_reserved() {
     return 1
 }
 #---------------------------------------------------------------
+>>>>>>> origin/main
 function check_column_name(){
 
 while true
